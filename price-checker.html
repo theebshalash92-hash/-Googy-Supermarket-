@@ -60,6 +60,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .pic { position: relative; aspect-ratio: 4 / 3; max-height: 280px; width: 100%; border-radius: 12px; background: #fff; display: grid; place-items: center; overflow: hidden; }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; }
 .pic .ph svg { width: 64px; height: 64px; fill: none; stroke: #b9b9b0; stroke-width: 1.5; stroke-linejoin: round; }
+.pic .ph { display: grid; justify-items: center; gap: 6px; color: #8a8a80; font-size: .85rem; }
 .pic.has .ph { display: none; }
 .list { display: grid; gap: 8px; }
 .item { font: inherit; text-align: right; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; min-width: 0; }
@@ -214,43 +215,91 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     });
   }
 
-  /* ---- صورة المنتج: من الشيت أولاً، ثم Open Food Facts بالباركود ---- */
+  /* ---- صورة المنتج: من الشيت أولاً، ثم من الإنترنت بالباركود ---- */
+  // اختياري: بحث صور Google لتغطية أوسع (Programmable Search Engine + مفتاح API). اتركهما فارغين لتعطيله.
+  var GOOGLE_API_KEY = "";
+  var GOOGLE_CX = "";
+  var OFF_HOSTS = ["world.openfoodfacts.org", "world.openbeautyfacts.org", "world.openproductsfacts.org", "world.openpetfoodfacts.org"];
+  var CACHE_KEY = "pc-img-v2", MISS_TTL = 86400000;
   var imgCache = {};
   var PH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>';
-  function offImage(b) {
+
+  function getJSON(url) {
+    return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  function httpsUrl(u) { return String(u || "").replace(/^http:\/\//i, "https://"); }
+  // قواعد Open Food/Beauty/Products/Pet Facts (نفس الواجهة)
+  function offFamily(code) {
+    return Promise.all(OFF_HOSTS.map(function (h) {
+      return getJSON("https://" + h + "/api/v2/product/" + encodeURIComponent(code) + ".json?fields=image_front_url,image_front_small_url")
+        .then(function (d) { var x = d && d.product; return (x && (x.image_front_url || x.image_front_small_url)) || ""; });
+    })).then(function (arr) { return arr.filter(Boolean)[0] || ""; });
+  }
+  function upcItemDb(code) {
+    return getJSON("https://api.upcitemdb.com/prod/trial/lookup?upc=" + encodeURIComponent(code)).then(function (d) {
+      var it = d && d.items && d.items[0];
+      return it && it.images && it.images[0] ? httpsUrl(it.images[0]) : "";
+    });
+  }
+  function googleImage(code) {
+    if (!GOOGLE_API_KEY || !GOOGLE_CX) return Promise.resolve("");
+    return getJSON("https://www.googleapis.com/customsearch/v1?searchType=image&num=1&safe=active&key=" + encodeURIComponent(GOOGLE_API_KEY) +
+      "&cx=" + encodeURIComponent(GOOGLE_CX) + "&q=" + encodeURIComponent(code)).then(function (d) {
+      var it = d && d.items && d.items[0];
+      return it && it.link ? httpsUrl(it.link) : "";
+    });
+  }
+  function readCache(b) {
+    try {
+      var all = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}"), e = all[b];
+      if (e && (e.u || Date.now() - e.t < MISS_TTL)) return e.u || "";
+    } catch (x) {}
+    return undefined;
+  }
+  function writeCache(b, u) {
+    try {
+      var all = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+      all[b] = { u: u, t: Date.now() };
+      localStorage.setItem(CACHE_KEY, JSON.stringify(all));
+    } catch (x) {}
+  }
+  function webImage(b) {
     if (imgCache[b] !== undefined) return Promise.resolve(imgCache[b]);
+    var c = readCache(b);
+    if (c !== undefined) { imgCache[b] = c; return Promise.resolve(c); }
     var codes = [b];
     if (b.length < 13) codes.push(("0000000000000" + b).slice(-13));
+    var steps = [offFamily, upcItemDb, googleImage];
     return codes.reduce(function (pr, code) {
-      return pr.then(function (url) {
-        if (url) return url;
-        return fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=image_front_url,image_front_small_url")
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) { var x = d && d.product; return (x && (x.image_front_url || x.image_front_small_url)) || ""; })
-          .catch(function () { return ""; });
-      });
-    }, Promise.resolve("")).then(function (u) { imgCache[b] = u || ""; return imgCache[b]; });
+      return steps.reduce(function (p2, step) {
+        return p2.then(function (url) { return url || step(code); });
+      }, pr);
+    }, Promise.resolve("")).then(function (u) {
+      imgCache[b] = u || ""; writeCache(b, imgCache[b]); return imgCache[b];
+    });
   }
   function loadPic(p) {
-    var img = $("pimg"), box = $("pic");
+    var img = $("pimg"), box = $("pic"), note = $("phn");
     if (!img || !box) return;
+    function none() { if (note && selected === p.b) note.textContent = "لا توجد صورة لهذا المنتج"; }
     img.onload = function () { if (selected === p.b) { img.hidden = false; box.classList.add("has"); } };
-    function fromOff() {
-      offImage(p.b).then(function (u) {
-        if (selected !== p.b || !u) return;
-        img.onerror = function () { img.onerror = null; img.hidden = true; box.classList.remove("has"); };
+    function fromWeb() {
+      webImage(p.b).then(function (u) {
+        if (selected !== p.b) return;
+        if (!u) { none(); return; }
+        img.onerror = function () { img.onerror = null; img.hidden = true; box.classList.remove("has"); none(); };
         img.src = u;
       });
     }
-    if (p.i) { img.onerror = function () { img.onerror = null; fromOff(); }; img.src = p.i; }
-    else fromOff();
+    if (p.i) { img.onerror = function () { img.onerror = null; fromWeb(); }; img.src = p.i; }
+    else fromWeb();
   }
 
   function showProduct(p) {
     selected = p.b;
     var save = p.o > p.p ? p.o - p.p : 0;
     $("result").innerHTML =
-      '<div class="card"><div class="pic" id="pic"><div class="ph">' + PH + '</div><img id="pimg" alt="' + esc(p.n) + '" hidden></div>' +
+      '<div class="card"><div class="pic" id="pic"><div class="ph">' + PH + '<span id="phn">جاري جلب الصورة...</span></div><img id="pimg" alt="' + esc(p.n) + '" hidden></div>' +
       '<div><h2 class="name">' + esc(p.n) + '</h2><p class="meta">' + esc(p.s) + (p.s && p.c ? " · " : "") + esc(p.c) + '</p><div class="code">' + esc(p.b) + '</div></div>' +
       '<div class="price">' + (save ? '<div class="old">' + fmt(p.o) + '</div>' : "") + '<div class="num">' + fmt(p.p) + '</div><div class="cur">دينار أردني</div>' +
       (save ? '<div class="save">وفّر ' + fmt(save) + ' د.أ</div>' : "") + '</div></div>';
