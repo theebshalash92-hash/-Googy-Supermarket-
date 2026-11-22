@@ -62,6 +62,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .pic .ph svg { width: 64px; height: 64px; fill: none; stroke: #b9b9b0; stroke-width: 1.5; stroke-linejoin: round; }
 .pic .ph { display: grid; justify-items: center; gap: 6px; color: #8a8a80; font-size: .85rem; }
 .pic.has .ph { display: none; }
+.pic .apx { position: absolute; bottom: 8px; inset-inline-start: 8px; background: rgba(32,32,32,.85); color: #fff; font-size: .75rem; padding: 2px 10px; border-radius: 999px; }
 .list { display: grid; gap: 8px; }
 .item { font: inherit; text-align: right; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; min-width: 0; }
 .item .t { min-width: 0; }
@@ -215,12 +216,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     });
   }
 
-  /* ---- صورة المنتج: من الشيت أولاً، ثم من الإنترنت بالباركود ---- */
+  /* ---- صورة المنتج: الشيت، ثم الباركود، ثم الاسم (تقريبية) ---- */
   // اختياري: بحث صور Google لتغطية أوسع (Programmable Search Engine + مفتاح API). اتركهما فارغين لتعطيله.
   var GOOGLE_API_KEY = "";
   var GOOGLE_CX = "";
   var OFF_HOSTS = ["world.openfoodfacts.org", "world.openbeautyfacts.org", "world.openproductsfacts.org", "world.openpetfoodfacts.org"];
-  var CACHE_KEY = "pc-img-v2", MISS_TTL = 86400000;
+  var CACHE_KEY = "pc-img-v3", MISS_TTL = 86400000;
   var imgCache = {};
   var PH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>';
 
@@ -252,43 +253,65 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
   function readCache(b) {
     try {
       var all = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}"), e = all[b];
-      if (e && (e.u || Date.now() - e.t < MISS_TTL)) return e.u || "";
+      if (e && (e.u || Date.now() - e.t < MISS_TTL)) return { u: e.u || "", a: !!e.a };
     } catch (x) {}
     return undefined;
   }
-  function writeCache(b, u) {
+  function writeCache(b, r) {
     try {
       var all = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
-      all[b] = { u: u, t: Date.now() };
+      all[b] = { u: r.u, a: r.a, t: Date.now() };
       localStorage.setItem(CACHE_KEY, JSON.stringify(all));
     } catch (x) {}
   }
-  function webImage(b) {
+  function words(s) { return norm(s).split(/[^a-z0-9ء-ي]+/).filter(function (w) { return w.length > 2; }); }
+  // بحث نصي بالاسم في Open Food Facts، ويقبل النتيجة فقط إذا تطابق 60% من كلمات الاسم
+  function offSearch(name) {
+    var q = words(name);
+    if (!q.length) return Promise.resolve("");
+    return getJSON("https://world.openfoodfacts.org/cgi/search.pl?search_simple=1&action=process&json=1&page_size=6&fields=product_name,image_front_url&search_terms=" + encodeURIComponent(name))
+      .then(function (d) {
+        var list = (d && d.products) || [];
+        for (var i = 0; i < list.length; i++) {
+          var x = list[i]; if (!x.image_front_url) continue;
+          var have = words(x.product_name);
+          var hit = q.filter(function (w) { return have.indexOf(w) !== -1; }).length;
+          if (hit / q.length >= 0.6) return httpsUrl(x.image_front_url);
+        }
+        return "";
+      });
+  }
+  // يرجع {u: رابط الصورة, a: هل هي تقريبية (جاءت من الاسم)}
+  function webImage(p) {
+    var b = p.b;
     if (imgCache[b] !== undefined) return Promise.resolve(imgCache[b]);
     var c = readCache(b);
     if (c !== undefined) { imgCache[b] = c; return Promise.resolve(c); }
     var codes = [b];
     if (b.length < 13) codes.push(("0000000000000" + b).slice(-13));
-    var steps = [offFamily, upcItemDb, googleImage];
+    var steps = [offFamily, upcItemDb];
     return codes.reduce(function (pr, code) {
       return steps.reduce(function (p2, step) {
         return p2.then(function (url) { return url || step(code); });
       }, pr);
     }, Promise.resolve("")).then(function (u) {
-      imgCache[b] = u || ""; writeCache(b, imgCache[b]); return imgCache[b];
-    });
+      if (u) return { u: u, a: false };
+      return offSearch(p.n).then(function (n) { return n || googleImage(p.n); })
+        .then(function (n2) { return { u: n2 || "", a: !!n2 }; });
+    }).then(function (r) { imgCache[b] = r; writeCache(b, r); return r; });
   }
   function loadPic(p) {
-    var img = $("pimg"), box = $("pic"), note = $("phn");
+    var img = $("pimg"), box = $("pic"), note = $("phn"), apx = $("apx");
     if (!img || !box) return;
     function none() { if (note && selected === p.b) note.textContent = "لا توجد صورة لهذا المنتج"; }
     img.onload = function () { if (selected === p.b) { img.hidden = false; box.classList.add("has"); } };
     function fromWeb() {
-      webImage(p.b).then(function (u) {
+      webImage(p).then(function (r) {
         if (selected !== p.b) return;
-        if (!u) { none(); return; }
-        img.onerror = function () { img.onerror = null; img.hidden = true; box.classList.remove("has"); none(); };
-        img.src = u;
+        if (!r.u) { none(); return; }
+        img.onerror = function () { img.onerror = null; img.hidden = true; box.classList.remove("has"); if (apx) apx.hidden = true; none(); };
+        if (r.a && apx) apx.hidden = false;
+        img.src = r.u;
       });
     }
     if (p.i) { img.onerror = function () { img.onerror = null; fromWeb(); }; img.src = p.i; }
@@ -299,7 +322,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     selected = p.b;
     var save = p.o > p.p ? p.o - p.p : 0;
     $("result").innerHTML =
-      '<div class="card"><div class="pic" id="pic"><div class="ph">' + PH + '<span id="phn">جاري جلب الصورة...</span></div><img id="pimg" alt="' + esc(p.n) + '" hidden></div>' +
+      '<div class="card"><div class="pic" id="pic"><div class="ph">' + PH + '<span id="phn">جاري جلب الصورة...</span></div><img id="pimg" alt="' + esc(p.n) + '" hidden><span class="apx" id="apx" hidden>صورة تقريبية</span></div>' +
       '<div><h2 class="name">' + esc(p.n) + '</h2><p class="meta">' + esc(p.s) + (p.s && p.c ? " · " : "") + esc(p.c) + '</p><div class="code">' + esc(p.b) + '</div></div>' +
       '<div class="price">' + (save ? '<div class="old">' + fmt(p.o) + '</div>' : "") + '<div class="num">' + fmt(p.p) + '</div><div class="cur">دينار أردني</div>' +
       (save ? '<div class="save">وفّر ' + fmt(save) + ' د.أ</div>' : "") + '</div></div>';
