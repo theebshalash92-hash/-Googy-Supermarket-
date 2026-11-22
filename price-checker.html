@@ -57,8 +57,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .empty b { color: var(--danger); }
 .empty .bc { direction: ltr; display: inline-block; font-variant-numeric: tabular-nums; }
 
-.pic { position: relative; aspect-ratio: 4 / 3; max-height: 280px; width: 100%; border-radius: 12px; background: #fff; display: grid; place-items: center; overflow: hidden; }
-.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; }
+.pic { position: relative; aspect-ratio: 1 / 1; max-height: 320px; width: 100%; border-radius: 12px; background: #fff; display: grid; place-items: center; overflow: hidden; }
+/* خلفية بيضاء دائماً (حتى بالوضع الداكن). multiply يدمج خلفية الصورة البيضاء، والفلتر يحوّل الرمادي الفاتح لأبيض ويزيد الوضوح قليلاً */
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 14px; mix-blend-mode: multiply; filter: brightness(1.04) contrast(1.06); }
 .pic .ph svg { width: 64px; height: 64px; fill: none; stroke: #b9b9b0; stroke-width: 1.5; stroke-linejoin: round; }
 .pic .ph { display: grid; justify-items: center; gap: 6px; color: #8a8a80; font-size: .85rem; }
 .pic.has .ph { display: none; }
