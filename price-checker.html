@@ -57,9 +57,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .empty b { color: var(--danger); }
 .empty .bc { direction: ltr; display: inline-block; font-variant-numeric: tabular-nums; }
 
-.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.chip { flex: none; font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
-.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.pic { position: relative; aspect-ratio: 4 / 3; max-height: 280px; width: 100%; border-radius: 12px; background: #fff; display: grid; place-items: center; overflow: hidden; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; }
+.pic .ph svg { width: 64px; height: 64px; fill: none; stroke: #b9b9b0; stroke-width: 1.5; stroke-linejoin: round; }
+.pic.has .ph { display: none; }
 .list { display: grid; gap: 8px; }
 .item { font: inherit; text-align: right; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; min-width: 0; }
 .item .t { min-width: 0; }
@@ -100,10 +101,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     <input id="q" type="search" inputmode="search" placeholder="أو اكتب الاسم أو رقم الباركود" aria-label="بحث">
     <button type="submit">بحث</button>
   </form>
+  <div class="list" id="sugg" hidden></div>
 
   <section id="result" aria-live="polite"></section>
-  <div class="chips" id="chips"></div>
-  <div class="list" id="list"></div>
   <p class="hint" id="status"></p>
 </div>
 
@@ -125,7 +125,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
   var STORE_API_URL = "https://script.google.com/macros/s/AKfycbykPWNaYfwteuWlPeRKLK2JQEdYUeMrYp3I7OrFXAQwuTF5SFcl_Rc6ThG3dZLVIchG9Q/exec";
 
   var products = [];
-  var cat = "";
   var selected = null;
 
   function $(id) { return document.getElementById(id); }
@@ -179,7 +178,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
           var n = it.name ? String(it.name).trim() : "";
           var p = parseFloat(it.price);
           if (!b || !n || isNaN(p) || p <= 0) return;
-          list.push({ b: b, n: n, s: "", c: it.group ? String(it.group).trim() : "", p: p, o: 0 });
+          var im = it.image ? String(it.image).trim().replace(/^http:\/\//i, "https://") : "";
+          if (!/^https:\/\//i.test(im)) im = "";
+          list.push({ b: b, n: n, s: "", c: it.group ? String(it.group).trim() : "", p: p, o: 0, i: im });
         });
         return list;
       })
@@ -205,56 +206,91 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
   }
   function matches(q) {
     var nq = norm(q);
-    var list = products.filter(function (p) { return !cat || p.c === cat; });
-    if (!nq) return list;
+    if (!nq) return [];
     var tokens = nq.split(/\s+/);
-    return list.filter(function (p) {
+    return products.filter(function (p) {
       var hay = norm(p.n + " " + p.s + " " + p.c) + " " + p.b;
       return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
     });
   }
+
+  /* ---- صورة المنتج: من الشيت أولاً، ثم Open Food Facts بالباركود ---- */
+  var imgCache = {};
+  var PH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>';
+  function offImage(b) {
+    if (imgCache[b] !== undefined) return Promise.resolve(imgCache[b]);
+    var codes = [b];
+    if (b.length < 13) codes.push(("0000000000000" + b).slice(-13));
+    return codes.reduce(function (pr, code) {
+      return pr.then(function (url) {
+        if (url) return url;
+        return fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=image_front_url,image_front_small_url")
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) { var x = d && d.product; return (x && (x.image_front_url || x.image_front_small_url)) || ""; })
+          .catch(function () { return ""; });
+      });
+    }, Promise.resolve("")).then(function (u) { imgCache[b] = u || ""; return imgCache[b]; });
+  }
+  function loadPic(p) {
+    var img = $("pimg"), box = $("pic");
+    if (!img || !box) return;
+    img.onload = function () { if (selected === p.b) { img.hidden = false; box.classList.add("has"); } };
+    function fromOff() {
+      offImage(p.b).then(function (u) {
+        if (selected !== p.b || !u) return;
+        img.onerror = function () { img.onerror = null; img.hidden = true; box.classList.remove("has"); };
+        img.src = u;
+      });
+    }
+    if (p.i) { img.onerror = function () { img.onerror = null; fromOff(); }; img.src = p.i; }
+    else fromOff();
+  }
+
   function showProduct(p) {
     selected = p.b;
     var save = p.o > p.p ? p.o - p.p : 0;
     $("result").innerHTML =
-      '<div class="card"><div><h2 class="name">' + esc(p.n) + '</h2><p class="meta">' + esc(p.s) + (p.s && p.c ? " · " : "") + esc(p.c) + '</p><div class="code">' + esc(p.b) + '</div></div>' +
+      '<div class="card"><div class="pic" id="pic"><div class="ph">' + PH + '</div><img id="pimg" alt="' + esc(p.n) + '" hidden></div>' +
+      '<div><h2 class="name">' + esc(p.n) + '</h2><p class="meta">' + esc(p.s) + (p.s && p.c ? " · " : "") + esc(p.c) + '</p><div class="code">' + esc(p.b) + '</div></div>' +
       '<div class="price">' + (save ? '<div class="old">' + fmt(p.o) + '</div>' : "") + '<div class="num">' + fmt(p.p) + '</div><div class="cur">دينار أردني</div>' +
       (save ? '<div class="save">وفّر ' + fmt(save) + ' د.أ</div>' : "") + '</div></div>';
+    loadPic(p);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function showEmpty() {
+    $("result").innerHTML = '<div class="card empty"><div>وجّه الكاميرا نحو باركود المنتج أو اكتب اسمه، وتظهر هنا صورته وسعره.</div></div>';
   }
   function showNotFound(text) {
     $("result").innerHTML = '<div class="card empty"><div><b>ما لقينا هذا المنتج</b><br>«<span class="bc">' + esc(text) + '</span>» غير موجود بالقائمة. اسأل أحد الموظفين.</div></div>';
   }
-  function renderChips() {
-    var cats = [];
-    products.forEach(function (p) { if (p.c && cats.indexOf(p.c) === -1) cats.push(p.c); });
-    var h = '<button class="chip" data-c="" aria-pressed="' + (!cat) + '">الكل</button>';
-    cats.forEach(function (c) { h += '<button class="chip" data-c="' + esc(c) + '" aria-pressed="' + (cat === c) + '">' + esc(c) + '</button>'; });
-    $("chips").innerHTML = h;
-  }
-  function renderList() {
-    var list = matches($("q").value);
-    $("list").innerHTML = list.length ? list.map(function (p) {
-      return '<button class="item" data-b="' + esc(p.b) + '"><div class="t">' + esc(p.n) + '<span>' + esc(p.s) + '</span></div><div class="p">' + fmt(p.p) + '</div></button>';
+
+  /* اقتراحات تظهر فقط أثناء الكتابة */
+  function clearSugg() { $("sugg").hidden = true; $("sugg").innerHTML = ""; }
+  function renderSugg() {
+    var q = $("q").value;
+    if (!q.trim()) { clearSugg(); return; }
+    var m = matches(q).slice(0, 6), box = $("sugg");
+    box.hidden = false;
+    box.innerHTML = m.length ? m.map(function (p) {
+      return '<button type="button" class="item" data-b="' + esc(p.b) + '"><div class="t">' + esc(p.n) + '</div><div class="p">' + fmt(p.p) + '</div></button>';
     }).join("") : '<p class="hint">لا توجد نتائج.</p>';
   }
 
   $("searchForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var q = $("q").value.trim(); if (!q) return;
+    clearSugg();
     var exact = findByCode(q);
     if (exact) { showProduct(exact); return; }
     var m = matches(q);
     if (m.length) showProduct(m[0]); else showNotFound(q);
   });
-  $("q").addEventListener("input", renderList);
-  $("chips").addEventListener("click", function (e) {
-    var b = e.target.closest("[data-c]"); if (!b) return;
-    cat = b.getAttribute("data-c"); renderChips(); renderList();
-  });
-  $("list").addEventListener("click", function (e) {
+  $("q").addEventListener("input", renderSugg);
+  $("sugg").addEventListener("click", function (e) {
     var b = e.target.closest("[data-b]"); if (!b) return;
-    var p = findByCode(b.getAttribute("data-b")); if (p) showProduct(p);
+    var p = findByCode(b.getAttribute("data-b"));
+    $("q").value = ""; clearSugg();
+    if (p) showProduct(p);
   });
 
   /* ---------- camera scanner ---------- */
@@ -337,7 +373,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     products = list;
     if (!products.length) { $("status").textContent = "تعذّر تحميل قائمة الأسعار. حاول لاحقاً."; return; }
     $("status").textContent = "عدد المنتجات: " + products.length;
-    renderChips(); renderList();
+    showEmpty();
   });
 })();
 </script>
