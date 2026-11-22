@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6f4a">
+<title>برايس شيكر</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap">
+<style>
+/* Layout: phone-first. One big scan button, manual search under it, one big price card, product list below. */
+:root {
+  --bg: #f3f6f2; --surface: #ffffff; --fg: #16231b; --muted: #5d6e63; --line: #d9e2da;
+  --accent: #1f6f4a; --accent-fg: #ffffff; --tag: #ffd23f; --tag-fg: #2a2200; --danger: #b3261e;
+  --font: "Cairo", "Segoe UI", Tahoma, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1913; --surface: #17251c; --fg: #e8f1ea; --muted: #9bb0a2; --line: #284033;
+    --accent: #4cc38a; --accent-fg: #06150d; --danger: #ff8a80; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 14px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+h1 { margin: 0; font-size: 1.5rem; font-weight: 800; }
+h1 small { display: block; font-size: .85rem; font-weight: 400; color: var(--muted); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.scan { font: inherit; font-size: 1.25rem; font-weight: 800; width: 100%; border: 0; border-radius: 16px; padding: 18px;
+  background: var(--accent); color: var(--accent-fg); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.scan svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.search { display: flex; gap: 8px; }
+.search input { flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--fg); }
+.search input:focus { border-color: var(--accent); }
+.search button { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 12px; padding: 0 16px; cursor: pointer; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 14px; }
+.card .name { font-size: 1.5rem; font-weight: 800; margin: 0; text-wrap: balance; }
+.card .meta { color: var(--muted); margin: 2px 0 0; }
+.card .code { direction: ltr; text-align: right; font-variant-numeric: tabular-nums; letter-spacing: .08em; color: var(--muted); font-size: .85rem; margin-top: 8px; }
+.price { background: var(--tag); color: var(--tag-fg); border-radius: 14px; padding: 12px 20px; text-align: center; }
+.price .num { font-size: 3rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.price .cur { font-weight: 600; }
+.price .old { text-decoration: line-through; opacity: .7; font-variant-numeric: tabular-nums; }
+.price .save { font-weight: 800; }
+.empty { text-align: center; color: var(--muted); }
+.empty b { color: var(--danger); }
+.empty .bc { direction: ltr; display: inline-block; font-variant-numeric: tabular-nums; }
+
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.chip { flex: none; font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.list { display: grid; gap: 8px; }
+.item { font: inherit; text-align: right; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; min-width: 0; }
+.item .t { min-width: 0; }
+.item .t span { display: block; color: var(--muted); font-size: .85rem; }
+.item .p { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hint { color: var(--muted); font-size: .85rem; margin: 0; text-align: center; }
+
+/* scanner overlay */
+.scanner { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
+.scanner[hidden] { display: none; }
+.scanner video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
+.frame { position: absolute; left: 50%; top: 45%; width: min(80vw, 420px); aspect-ratio: 2 / 1; transform: translate(-50%, -50%);
+  border: 3px solid var(--tag); border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); pointer-events: none; }
+.scanner .bar { position: absolute; inset-inline: 0; bottom: 0; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); display: grid; gap: 10px; text-align: center; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.scanner .bar button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px; background: #fff; color: #111; cursor: pointer; }
+.scanner .top { position: absolute; top: 0; inset-inline: 0; padding: max(14px, env(safe-area-inset-top)) 16px 14px; color: #fff; text-align: center; font-weight: 600; background: linear-gradient(rgba(0,0,0,.7), transparent); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>برايس شيكر<small>امسح الباركود أو اكتب اسم المنتج لتعرف السعر</small></h1>
+
+  <button class="scan" id="scanBtn" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+    مسح الباركود بالكاميرا
+  </button>
+
+  <form class="search" id="searchForm" autocomplete="off">
+    <input id="q" type="search" inputmode="search" placeholder="أو اكتب الاسم أو رقم الباركود" aria-label="بحث">
+    <button type="submit">بحث</button>
+  </form>
+
+  <section id="result" aria-live="polite"></section>
+  <div class="chips" id="chips"></div>
+  <div class="list" id="list"></div>
+  <p class="hint" id="status"></p>
+</div>
+
+<div class="scanner" id="scanner" hidden role="dialog" aria-label="مسح الباركود">
+  <video id="video" playsinline muted></video>
+  <div class="frame"></div>
+  <div class="top">وجّه الكاميرا نحو الباركود</div>
+  <div class="bar">
+    <div id="scanMsg" role="status"></div>
+    <button type="button" id="closeScan">إغلاق</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  // رابط Google Sheet منشور كـ CSV (اختياري). إذا تركته فارغاً يقرأ الملف products.csv بجانب الصفحة.
+  var SHEET_CSV_URL = "";
+
+  var products = [];
+  var cat = "";
+  var selected = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function fmt(n) { return Number(n).toFixed(3); }
+  function norm(s) {
+    return String(s || "").toLowerCase()
+      .replace(/[ً-ْـ]/g, "")
+      .replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+      .replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x0660; })
+      .trim();
+  }
+  function stripZ(s) { return String(s).replace(/^0+/, ""); }
+
+  /* ---------- data ---------- */
+  function parseLine(line) {
+    var out = [], cur = "", q = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (q) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ",") { out.push(cur); cur = ""; }
+      else cur += ch;
+    }
+    out.push(cur); return out;
+  }
+  function parseCSV(text) {
+    var list = [];
+    text.replace(/^﻿/, "").split(/\r?\n/).forEach(function (l) {
+      if (!l.trim()) return;
+      var f = parseLine(l).map(function (x) { return x.trim(); });
+      var price = parseFloat((f[4] || "").replace(",", "."));
+      if (!f[0] || !f[1] || isNaN(price)) return; // يتخطى سطر العناوين
+      var old = parseFloat((f[5] || "").replace(",", "."));
+      list.push({ b: norm(f[0]), n: f[1], s: f[2] || "", c: f[3] || "", p: price, o: isNaN(old) ? 0 : old });
+    });
+    return list;
+  }
+  function getText(url) {
+    return fetch(url + (url.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); });
+  }
+  function loadProducts() {
+    var tries = [];
+    if (SHEET_CSV_URL) tries.push(SHEET_CSV_URL);
+    tries.push("products.csv");
+    return tries.reduce(function (p, url) {
+      return p.then(function (list) {
+        if (list && list.length) return list;
+        return getText(url).then(parseCSV).catch(function () { return []; });
+      });
+    }, Promise.resolve([]));
+  }
+
+  /* ---------- render ---------- */
+  function findByCode(code) {
+    var c = norm(code), z = stripZ(c);
+    return products.filter(function (p) { return p.b === c || stripZ(p.b) === z; })[0];
+  }
+  function matches(q) {
+    var nq = norm(q);
+    var list = products.filter(function (p) { return !cat || p.c === cat; });
+    if (!nq) return list;
+    var tokens = nq.split(/\s+/);
+    return list.filter(function (p) {
+      var hay = norm(p.n + " " + p.s + " " + p.c) + " " + p.b;
+      return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+    });
+  }
+  function showProduct(p) {
+    selected = p.b;
+    var save = p.o > p.p ? p.o - p.p : 0;
+    $("result").innerHTML =
+      '<div class="card"><div><h2 class="name">' + esc(p.n) + '</h2><p class="meta">' + esc(p.s) + (p.s && p.c ? " · " : "") + esc(p.c) + '</p><div class="code">' + esc(p.b) + '</div></div>' +
+      '<div class="price">' + (save ? '<div class="old">' + fmt(p.o) + '</div>' : "") + '<div class="num">' + fmt(p.p) + '</div><div class="cur">دينار أردني</div>' +
+      (save ? '<div class="save">وفّر ' + fmt(save) + ' د.أ</div>' : "") + '</div></div>';
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function showNotFound(text) {
+    $("result").innerHTML = '<div class="card empty"><div><b>ما لقينا هذا المنتج</b><br>«<span class="bc">' + esc(text) + '</span>» غير موجود بالقائمة. اسأل أحد الموظفين.</div></div>';
+  }
+  function renderChips() {
+    var cats = [];
+    products.forEach(function (p) { if (p.c && cats.indexOf(p.c) === -1) cats.push(p.c); });
+    var h = '<button class="chip" data-c="" aria-pressed="' + (!cat) + '">الكل</button>';
+    cats.forEach(function (c) { h += '<button class="chip" data-c="' + esc(c) + '" aria-pressed="' + (cat === c) + '">' + esc(c) + '</button>'; });
+    $("chips").innerHTML = h;
+  }
+  function renderList() {
+    var list = matches($("q").value);
+    $("list").innerHTML = list.length ? list.map(function (p) {
+      return '<button class="item" data-b="' + esc(p.b) + '"><div class="t">' + esc(p.n) + '<span>' + esc(p.s) + '</span></div><div class="p">' + fmt(p.p) + '</div></button>';
+    }).join("") : '<p class="hint">لا توجد نتائج.</p>';
+  }
+
+  $("searchForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var q = $("q").value.trim(); if (!q) return;
+    var exact = findByCode(q);
+    if (exact) { showProduct(exact); return; }
+    var m = matches(q);
+    if (m.length) showProduct(m[0]); else showNotFound(q);
+  });
+  $("q").addEventListener("input", renderList);
+  $("chips").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-c]"); if (!b) return;
+    cat = b.getAttribute("data-c"); renderChips(); renderList();
+  });
+  $("list").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-b]"); if (!b) return;
+    var p = findByCode(b.getAttribute("data-b")); if (p) showProduct(p);
+  });
+
+  /* ---------- camera scanner ---------- */
+  var video = $("video"), stream = null, scanning = false, timer = 0, zreader = null, handled = false;
+
+  function setMsg(t) { $("scanMsg").textContent = t || ""; }
+  function stopScan() {
+    scanning = false; clearTimeout(timer);
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    if (zreader) { try { zreader.reset(); } catch (e) {} zreader = null; }
+    try { video.pause(); } catch (e) {}
+    video.srcObject = null;
+    $("scanner").hidden = true;
+  }
+  function onCode(code) {
+    if (handled) return; handled = true;
+    if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+    stopScan();
+    var p = findByCode(code);
+    if (p) showProduct(p); else showNotFound(code);
+  }
+  function loadZX() {
+    return new Promise(function (res, rej) {
+      if (window.ZXing) return res();
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+      s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    });
+  }
+  function startZX() {
+    return loadZX().then(function () {
+      var hints = new Map();
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128]);
+      zreader = new ZXing.BrowserMultiFormatReader(hints);
+      zreader.decodeFromVideoDevice(null, "video", function (r) { if (r) onCode(r.getText()); });
+    });
+  }
+  function startNative() {
+    var det = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] });
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (s) {
+      stream = s; video.srcObject = s; return video.play();
+    }).then(function () {
+      scanning = true;
+      (function loop() {
+        if (!scanning) return;
+        if (video.readyState < 2) { timer = setTimeout(loop, 150); return; }
+        det.detect(video).then(function (codes) {
+          if (codes.length) onCode(codes[0].rawValue); else timer = setTimeout(loop, 120);
+        }).catch(function () { timer = setTimeout(loop, 250); });
+      })();
+    });
+  }
+  function startScan() {
+    handled = false; setMsg("جاري تشغيل الكاميرا..."); $("scanner").hidden = false;
+    var useNative = "BarcodeDetector" in window;
+    var run = useNative ? startNative().catch(function (e) {
+      if (e && (e.name === "NotAllowedError" || e.name === "NotFoundError")) throw e;
+      return startZX();
+    }) : startZX();
+    run.then(function () { setMsg("اقترب من الباركود وثبّت الجوال"); }).catch(function (e) {
+      stopScan();
+      var denied = e && e.name === "NotAllowedError";
+      $("result").innerHTML = '<div class="card empty"><div><b>' + (denied ? "الكاميرا غير مسموحة" : "تعذّر تشغيل الكاميرا") + '</b><br>' +
+        (denied ? "اسمح للموقع باستخدام الكاميرا من إعدادات المتصفح، أو اكتب الباركود يدوياً." : "اكتب رقم الباركود أو اسم المنتج بالأعلى.") + '</div></div>';
+    });
+  }
+  $("scanBtn").addEventListener("click", function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $("result").innerHTML = '<div class="card empty"><div><b>الكاميرا غير متاحة</b><br>افتح الرابط من متصفح الجوال أو اكتب الباركود يدوياً.</div></div>';
+      return;
+    }
+    startScan();
+  });
+  $("closeScan").addEventListener("click", stopScan);
+  document.addEventListener("visibilitychange", function () { if (document.hidden && !$("scanner").hidden) stopScan(); });
+
+  /* ---------- start ---------- */
+  $("status").textContent = "جاري تحميل الأسعار...";
+  loadProducts().then(function (list) {
+    products = list;
+    if (!products.length) { $("status").textContent = "تعذّر تحميل قائمة الأسعار. حاول لاحقاً."; return; }
+    $("status").textContent = "عدد المنتجات: " + products.length;
+    renderChips(); renderList();
+  });
+})();
+</script>
+</body>
+</html>
