@@ -739,20 +739,34 @@
             <div class="logo-box" style="margin-bottom: 10px;">
                 <div style="font-size: 28px; background: #FFD700; width: 55px; height: 55px; line-height: 55px; border-radius: 50%; margin: 0 auto; font-weight: bold;">🔒</div>
             </div>
-            <h2 style="text-align: center; margin-bottom: 5px;">مرحبًا بعودتك</h2>
-            <p style="text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 20px;">أدخل بيانات اعتمادك للوصول إلى حسابك</p>
+            <h2 style="text-align: center; margin-bottom: 5px;" id="auth-title">مرحبًا بعودتك</h2>
+            <p style="text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 16px;">سجّل دخولك برقم هاتفك لتحفظ بياناتك وتطلب أسرع</p>
 
-            <div class="form-group">
-                <label>عنوان البريد الإلكتروني</label>
-                <input type="email" id="email" class="form-control" placeholder="name@example.com">
+            <div class="seg" style="margin-bottom: 16px;">
+                <button type="button" class="seg-btn active" id="tab-login" onclick="setAuthMode('login')">تسجيل الدخول</button>
+                <button type="button" class="seg-btn" id="tab-register" onclick="setAuthMode('register')">حساب جديد</button>
             </div>
 
-            <div class="form-group">
-                <label>كلمة المرور</label>
-                <input type="password" id="password" class="form-control" placeholder="••••••••">
-            </div>
+            <form id="auth-form" onsubmit="submitAuth(event)" novalidate>
+                <div class="form-group" id="auth-name-group" style="display: none;">
+                    <label for="auth-name">الاسم</label>
+                    <input type="text" id="auth-name" class="form-control" autocomplete="name" maxlength="100">
+                </div>
 
-            <button class="btn-primary" onclick="handleLogin()">تسجيل الدخول</button>
+                <div class="form-group">
+                    <label for="auth-phone">رقم الهاتف</label>
+                    <input type="tel" id="auth-phone" class="form-control" autocomplete="tel" inputmode="tel" placeholder="07XXXXXXXX">
+                </div>
+
+                <div class="form-group">
+                    <label for="auth-password">كلمة المرور</label>
+                    <input type="password" id="auth-password" class="form-control" placeholder="••••••••" autocomplete="current-password" maxlength="72">
+                </div>
+
+                <p id="auth-status" class="order-status" role="status"></p>
+                <button type="submit" class="btn-primary" id="auth-submit">تسجيل الدخول</button>
+            </form>
+            <button type="button" class="btn-secondary" onclick="continueAsGuest()">متابعة كضيف بدون حساب</button>
             <div class="app-footer">© ٢٠٢٦ سوبر ماركت جي جي. جميع الحقوق محفوظة.</div>
         </div>
 
@@ -941,6 +955,7 @@
         const CART_KEY = 'jj_cart_v1';
         const LAST_ORDER_KEY = 'jj_last_order_v1';
         const CUSTOMER_KEY = 'jj_customer_v1';
+        const SESSION_KEY = 'jj_session_v1';
 
         // ===== الحالة =====
         let selectedBranchName = "";
@@ -993,16 +1008,130 @@
             document.getElementById(screenId).classList.add('active');
         }
 
-        // ===== تسجيل الدخول والفروع =====
-        function handleLogin() {
-            const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
+        // ===== الحسابات: تسجيل الدخول =====
+        // الحسابات تُحفظ في جوجل شيت عبر نفس سكربت الطلبات (ORDERS_API_URL). كلمة المرور لا تُخزَّن في المتصفح،
+        // وبعد الدخول يحتفظ الجهاز برمز جلسة فقط.
+        let session = loadSession(); // { token, name, phone } أو null
+        let authMode = 'login';
+        let authBusy = false;
 
-            if (!email || !password) {
-                alert('الرجاء إدخال البريد الإلكتروني وكلمة المرور للمتابعة.');
+        function loadSession() {
+            try {
+                const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+                return (s && typeof s.token === 'string' && typeof s.phone === 'string') ? s : null;
+            } catch {
+                return null;
+            }
+        }
+
+        function saveSession(s) {
+            session = s;
+            try {
+                if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+                else localStorage.removeItem(SESSION_KEY);
+            } catch { /* التخزين غير متاح */ }
+        }
+
+        // استدعاء سكربت الحسابات. ثابت النتيجة: { ok, ... } حتى عند انقطاع الشبكة
+        async function authCall(payload) {
+            if (!ORDERS_API_URL) return { ok: false, error: 'not_configured' };
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 20000);
+            try {
+                const res = await fetch(ORDERS_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload),
+                    signal: ctrl.signal
+                });
+                return await res.json();
+            } catch {
+                return { ok: false, error: 'network' };
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        const AUTH_ERRORS = {
+            not_configured: 'خدمة الحسابات غير مفعّلة بعد. يمكنك المتابعة كضيف.',
+            network: 'تعذر الاتصال. تأكد من الإنترنت وحاول مرة ثانية.',
+            bad_phone: 'رقم الهاتف غير صحيح.',
+            bad_name: 'الرجاء إدخال الاسم.',
+            bad_password: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.',
+            exists: 'هذا الرقم مسجَّل مسبقاً. سجّل دخولك بدلاً من ذلك.',
+            invalid: 'رقم الهاتف أو كلمة المرور غير صحيحة.',
+            locked: 'محاولات كثيرة خاطئة. حاول بعد 10 دقائق.'
+        };
+
+        function setAuthMode(mode) {
+            authMode = mode;
+            const isReg = mode === 'register';
+            document.getElementById('tab-login').classList.toggle('active', !isReg);
+            document.getElementById('tab-register').classList.toggle('active', isReg);
+            document.getElementById('auth-name-group').style.display = isReg ? 'block' : 'none';
+            document.getElementById('auth-submit').innerText = isReg ? 'إنشاء الحساب' : 'تسجيل الدخول';
+            document.getElementById('auth-title').innerText = isReg ? 'أهلاً بك في جي جي' : 'مرحبًا بعودتك';
+            document.getElementById('auth-password').autocomplete = isReg ? 'new-password' : 'current-password';
+            document.getElementById('auth-status').innerText = '';
+        }
+
+        async function submitAuth(ev) {
+            ev.preventDefault();
+            if (authBusy) return;
+            const status = document.getElementById('auth-status');
+            const submit = document.getElementById('auth-submit');
+            const name = document.getElementById('auth-name').value.trim();
+            const phone = document.getElementById('auth-phone').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const isReg = authMode === 'register';
+
+            if (isReg && !name) { status.innerText = AUTH_ERRORS.bad_name; return; }
+            if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) { status.innerText = AUTH_ERRORS.bad_phone; return; }
+            if (!password || (isReg && password.length < 6)) { status.innerText = AUTH_ERRORS.bad_password; return; }
+
+            authBusy = true;
+            submit.disabled = true;
+            status.innerText = 'جاري المعالجة...';
+            const r = await authCall({ action: authMode, name: name, phone: phone, password: password });
+            authBusy = false;
+            submit.disabled = false;
+
+            if (!r || !r.ok) {
+                status.innerText = AUTH_ERRORS[r && r.error] || 'حدث خطأ غير متوقع. حاول مرة ثانية.';
                 return;
             }
-            goToScreen('branch-screen');
+
+            status.innerText = '';
+            document.getElementById('auth-password').value = '';
+            saveSession({ token: r.token, name: r.name, phone: r.phone });
+            applySession();
+            afterAuth();
+        }
+
+        function continueAsGuest() {
+            afterAuth();
+        }
+
+        // بعد الدخول أو المتابعة كضيف: للمتجر مباشرة إن كان الفرع محفوظاً، وإلا لاختيار الفرع
+        function afterAuth() {
+            if (selectedBranchName) proceedToStore();
+            else goToScreen('branch-screen');
+        }
+
+        // تعبئة بيانات الزبون في السلة من حسابه
+        function applySession() {
+            if (!session) return;
+            document.getElementById('cust-name').value = session.name || '';
+            const phoneEl = document.getElementById('cust-phone');
+            // الرقم محفوظ بصيغة دولية؛ نعرضه بالصيغة المحلية 07XXXXXXXX عند الأردن
+            phoneEl.value = /^962\d{9}$/.test(session.phone) ? '0' + session.phone.slice(3) : session.phone;
+        }
+
+        // يتأكد في الخلفية أن الجلسة ما زالت صالحة؛ إن انتهت يعود الزبون كضيف بدون إزعاج
+        async function verifySession() {
+            if (!session) return;
+            const r = await authCall({ action: 'session', phone: session.phone, token: session.token });
+            if (r && r.ok === false && r.error === 'invalid') saveSession(null);
         }
 
         function enableConfirmBranch() {
@@ -1608,8 +1737,19 @@
 
         // ===== الخروج والتشغيل =====
         function logout() {
-            localStorage.removeItem('jj_selected_branch');
+            // إلغاء الجلسة في السيرفر (بدون انتظار) ثم مسح كل ما هو شخصي من هذا الجهاز
+            if (session) authCall({ action: 'logout', phone: session.phone, token: session.token });
+            saveSession(null);
+            try {
+                localStorage.removeItem('jj_selected_branch');
+                localStorage.removeItem(CUSTOMER_KEY);
+                localStorage.removeItem(LAST_ORDER_KEY);
+            } catch { /* تجاهل */ }
+            ['cust-name', 'cust-phone', 'cust-address', 'cust-notes'].forEach(id => { document.getElementById(id).value = ''; });
+            selectedBranchName = '';
             clearCart();
+            renderReorder();
+            setAuthMode('login');
             goToScreen('welcome-screen');
         }
 
@@ -1620,7 +1760,14 @@
                 document.getElementById('user-branch-display').innerText = savedBranch;
             }
             loadCustomer();
+            applySession();
             updateCartSummary();
+
+            // زبون مسجَّل دخوله: ندخله مباشرة للمتجر (أو لاختيار الفرع) بدل شاشة الترحيب
+            if (session) {
+                afterAuth();
+                verifySession();
+            }
         };
     </script>
 </body>
