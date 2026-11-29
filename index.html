@@ -106,7 +106,7 @@
             margin-bottom: 30px;
         }
 
-        .form-group { margin-bottom: 16px; text-align: right; }
+        .form-group { margin-bottom: 16px; text-align: start; }
 
         .form-group label {
             display: block;
@@ -210,7 +210,7 @@
             background: none;
             border: none;
             cursor: pointer;
-            text-align: right;
+            text-align: start;
             min-width: 0;
         }
 
@@ -390,7 +390,7 @@
         .badge-off {
             position: absolute;
             top: 8px;
-            right: 8px;
+            inset-inline-start: 8px;
             background: var(--accent);
             color: #fff;
             font-size: 10px;
@@ -399,7 +399,7 @@
             border-radius: 8px;
         }
 
-        .pinfo { padding: 4px 10px 12px; text-align: right; }
+        .pinfo { padding: 4px 10px 12px; text-align: start; }
 
         .pprice { font-size: 15px; font-weight: 800; }
         .pprice small { font-size: 11px; font-weight: 600; margin-inline-start: 2px; }
@@ -420,7 +420,7 @@
         /* زر الإضافة السريع على بطاقة المنتج */
         .add-ctl {
             position: absolute;
-            left: 8px;
+            inset-inline-end: 8px;
             bottom: 8px;
             z-index: 2;
         }
@@ -647,7 +647,7 @@
             flex-shrink: 0;
         }
 
-        .cart-row-info { flex: 1; min-width: 0; text-align: right; }
+        .cart-row-info { flex: 1; min-width: 0; text-align: start; }
         .cart-row-info h4 { font-size: 13px; font-weight: 700; margin-bottom: 2px; line-height: 1.4; }
         .cart-row-info p { font-size: 11px; color: var(--muted); }
 
@@ -655,7 +655,7 @@
         .qty-btn { width: 30px; height: 32px; border: none; background: #fff; font-size: 16px; cursor: pointer; }
         .qty-num { min-width: 22px; text-align: center; font-weight: 800; font-size: 13px; }
 
-        .cart-line-total { min-width: 50px; text-align: left; font-weight: 800; font-size: 13px; }
+        .cart-line-total { min-width: 50px; text-align: end; font-weight: 800; font-size: 13px; }
 
         .seg { display: flex; background: #f0f0f0; border-radius: 14px; padding: 4px; gap: 4px; }
 
@@ -714,11 +714,33 @@
         .success-body p { font-size: 13px; color: var(--muted); line-height: 1.8; max-width: 320px; }
         .order-id { background: #fff; border: 1px dashed var(--brand-dark); border-radius: 12px; padding: 8px 16px; font-weight: 800; letter-spacing: 1px; margin: 6px 0; direction: ltr; }
         .success-actions { width: 100%; max-width: 340px; margin-top: 12px; }
+
+        /* زر اللغة العائم (يظهر في شاشات الترحيب والدخول والفروع؛ وفي المتجر يوجد زر داخل الهيدر) */
+        .lang-fab {
+            position: absolute;
+            top: 12px;
+            inset-inline-start: 12px;
+            z-index: 30;
+            height: 32px;
+            padding: 0 14px;
+            border: 1px solid #ddd;
+            border-radius: 16px;
+            background: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .app-container[data-screen="store-screen"] .lang-fab,
+        .app-container[data-screen="cart-screen"] .lang-fab,
+        .app-container[data-screen="success-screen"] .lang-fab { display: none; }
     </style>
 </head>
 <body>
 
-    <div class="app-container">
+    <div class="app-container" data-screen="welcome-screen">
+
+        <button type="button" class="lang-fab lang-toggle" onclick="toggleLang()">EN</button>
 
         <!-- 1. شاشة الترحيب -->
         <div id="welcome-screen" class="screen active">
@@ -726,12 +748,12 @@
                 <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23FFD700'><path d='M19 6h-2c0-2.76-2.24-5-5-5S7 3.24 7 6H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-7-3c1.66 0 3 1.34 3 3H9c0-1.66 1.34-3 3-3zm7 17H5V8h14v12z'/></svg>" alt="JJ's Logo">
             </div>
             <div class="welcome-content">
-                <h2 style="font-size: 22px; margin-bottom: 5px;">أهلاً وسهلاً بكم</h2>
-                <h1 style="color: #d4af37; margin-bottom: 15px;">سوبر ماركت جي جي</h1>
-                <p>مساعد التسوق الذكي لجميع الأصناف والأسعار!</p>
-                <button class="btn-primary" onclick="goToScreen('login-screen')">ابدأ التسوق</button>
+                <h2 style="font-size: 22px; margin-bottom: 5px;" data-i18n="welcomeHello">أهلاً وسهلاً بكم</h2>
+                <h1 style="color: #d4af37; margin-bottom: 15px;" data-i18n="storeName">سوبر ماركت جي جي</h1>
+                <p data-i18n="welcomeSub">مساعد التسوق الذكي لجميع الأصناف والأسعار!</p>
+                <button class="btn-primary" data-i18n="startShopping" onclick="goToScreen('login-screen')">ابدأ التسوق</button>
             </div>
-            <div class="app-footer">© ٢٠٢٦ JJ`S SUPERMARKET . جميع الحقوق محفوظة.</div>
+            <div class="app-footer" data-i18n="footer">© ٢٠٢٦ JJ`S SUPERMARKET . جميع الحقوق محفوظة.</div>
         </div>
 
         <!-- 2. شاشة تسجيل الدخول -->
@@ -740,89 +762,92 @@
                 <div style="font-size: 28px; background: #FFD700; width: 55px; height: 55px; line-height: 55px; border-radius: 50%; margin: 0 auto; font-weight: bold;">🔒</div>
             </div>
             <h2 style="text-align: center; margin-bottom: 5px;" id="auth-title">مرحبًا بعودتك</h2>
-            <p style="text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 16px;">سجّل دخولك برقم هاتفك لتحفظ بياناتك وتطلب أسرع</p>
+            <p style="text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 16px;" data-i18n="authSub">سجّل دخولك برقم هاتفك لتحفظ بياناتك وتطلب أسرع</p>
 
             <div class="seg" style="margin-bottom: 16px;">
-                <button type="button" class="seg-btn active" id="tab-login" onclick="setAuthMode('login')">تسجيل الدخول</button>
-                <button type="button" class="seg-btn" id="tab-register" onclick="setAuthMode('register')">حساب جديد</button>
+                <button type="button" class="seg-btn active" id="tab-login" data-i18n="tabLogin" onclick="setAuthMode('login')">تسجيل الدخول</button>
+                <button type="button" class="seg-btn" id="tab-register" data-i18n="tabRegister" onclick="setAuthMode('register')">حساب جديد</button>
             </div>
 
             <form id="auth-form" onsubmit="submitAuth(event)" novalidate>
                 <div class="form-group" id="auth-name-group" style="display: none;">
-                    <label for="auth-name">الاسم</label>
+                    <label for="auth-name" data-i18n="name">الاسم</label>
                     <input type="text" id="auth-name" class="form-control" autocomplete="name" maxlength="100">
                 </div>
 
                 <div class="form-group">
-                    <label for="auth-phone">رقم الهاتف</label>
+                    <label for="auth-phone" data-i18n="phone">رقم الهاتف</label>
                     <input type="tel" id="auth-phone" class="form-control" autocomplete="tel" inputmode="tel" placeholder="07XXXXXXXX">
                 </div>
 
                 <div class="form-group">
-                    <label for="auth-password">كلمة المرور</label>
+                    <label for="auth-password" data-i18n="password">كلمة المرور</label>
                     <input type="password" id="auth-password" class="form-control" placeholder="••••••••" autocomplete="current-password" maxlength="72">
                 </div>
 
                 <p id="auth-status" class="order-status" role="status"></p>
                 <button type="submit" class="btn-primary" id="auth-submit">تسجيل الدخول</button>
             </form>
-            <button type="button" class="btn-secondary" onclick="continueAsGuest()">متابعة كضيف بدون حساب</button>
-            <div class="app-footer">© ٢٠٢٦ سوبر ماركت جي جي. جميع الحقوق محفوظة.</div>
+            <button type="button" class="btn-secondary" data-i18n="guest" onclick="continueAsGuest()">متابعة كضيف بدون حساب</button>
+            <div class="app-footer" data-i18n="footer">© ٢٠٢٦ سوبر ماركت جي جي. جميع الحقوق محفوظة.</div>
         </div>
 
         <!-- 3. شاشة اختيار الفرع -->
         <div id="branch-screen" class="screen">
-            <h2 style="text-align: center; margin-bottom: 5px;">اختر الفرع الأقرب لك</h2>
-            <p style="text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 15px;">حدد الفرع المناسب لعرض المنتجات والأقسام</p>
+            <h2 style="text-align: center; margin-bottom: 5px;" data-i18n="chooseBranchTitle">اختر الفرع الأقرب لك</h2>
+            <p style="text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 15px;" data-i18n="chooseBranchSub">حدد الفرع المناسب لعرض المنتجات والأقسام</p>
 
             <div class="branches-grid">
                 <div class="branch-card" data-branch="الفرع الرئيسي - عبدون" onclick="selectBranch('الفرع الرئيسي - عبدون', this)">
                     <div class="branch-info">
-                        <h3>الفرع الرئيسي (عبدون)</h3>
-                        <p>شارع احمد فوزي بجانب السفارة السعودية</p>
+                        <h3 data-i18n="b1Name">الفرع الرئيسي (عبدون)</h3>
+                        <p data-i18n="b1Addr">شارع احمد فوزي بجانب السفارة السعودية</p>
                     </div>
                     <span style="font-size: 18px;">📍</span>
                 </div>
 
                 <div class="branch-card" data-branch="فرع النخيل" onclick="selectBranch('فرع النخيل', this)">
                     <div class="branch-info">
-                        <h3>فرع النخيل</h3>
-                        <p>شارع الاميرة نجلاء بنت عاصم - النخيل افنيو</p>
+                        <h3 data-i18n="b2Name">فرع النخيل</h3>
+                        <p data-i18n="b2Addr">شارع الاميرة نجلاء بنت عاصم - النخيل افنيو</p>
                     </div>
                     <span style="font-size: 18px;">📍</span>
                 </div>
             </div>
 
-            <button class="btn-primary" id="confirm-branch-btn" onclick="proceedToStore()" disabled style="opacity: 0.5; cursor: not-allowed;">تأكيد والمتابعة للمتجر</button>
-            <div class="app-footer">© ٢٠٢٦ سوبر ماركت جي جي. جميع الحقوق محفوظة.</div>
+            <button class="btn-primary" id="confirm-branch-btn" data-i18n="confirmBranch" onclick="proceedToStore()" disabled style="opacity: 0.5; cursor: not-allowed;">تأكيد والمتابعة للمتجر</button>
+            <div class="app-footer" data-i18n="footer">© ٢٠٢٦ سوبر ماركت جي جي. جميع الحقوق محفوظة.</div>
         </div>
 
         <!-- 4. شاشة المتجر الرئيسية -->
         <div id="store-screen" class="screen">
             <header class="store-header">
                 <div class="loc-row">
-                    <button type="button" class="branch-pill" onclick="changeBranch()" aria-label="تغيير الفرع">
+                    <button type="button" class="branch-pill" onclick="changeBranch()" data-i18n-aria="changeBranchAria" aria-label="تغيير الفرع">
                         <span class="pin">📍</span>
                         <span>
-                            <small>الطلب من</small>
+                            <small data-i18n="orderFrom">الطلب من</small>
                             <b id="user-branch-display">اختر الفرع</b>
                         </span>
                         <span class="chev">▾</span>
                     </button>
-                    <button type="button" class="icon-btn" onclick="logout()" aria-label="خروج">خروج</button>
+                    <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                        <button type="button" class="icon-btn lang-toggle" onclick="toggleLang()">EN</button>
+                        <button type="button" class="icon-btn" onclick="logout()" data-i18n="logout">خروج</button>
+                    </div>
                 </div>
                 <div class="search-box">
                     <span aria-hidden="true">🔍</span>
-                    <input type="search" id="search-input" placeholder="ابحث باسم المنتج أو الباركود..." oninput="filterProducts()" autocomplete="off">
-                    <button type="button" id="search-clear" onclick="clearSearch()" aria-label="مسح البحث" hidden>✕</button>
+                    <input type="search" id="search-input" data-i18n-ph="searchPh" placeholder="ابحث باسم المنتج أو الباركود..." oninput="filterProducts()" autocomplete="off">
+                    <button type="button" id="search-clear" onclick="clearSearch()" data-i18n-aria="clearSearch" aria-label="مسح البحث" hidden>✕</button>
                 </div>
             </header>
 
             <main class="store-body" id="store-body">
                 <section class="promo">
                     <div>
-                        <h2>كل احتياجاتك من سوبر ماركت جي جي</h2>
-                        <p>اختر أصنافك، وأرسل طلبك لفرعك عبر واتساب بخطوات بسيطة.</p>
+                        <h2 data-i18n="promoTitle">كل احتياجاتك من سوبر ماركت جي جي</h2>
+                        <p data-i18n="promoText">اختر أصنافك، وأرسل طلبك لفرعك عبر واتساب بخطوات بسيطة.</p>
                     </div>
                     <div class="big" aria-hidden="true">🛒</div>
                 </section>
@@ -830,7 +855,7 @@
                 <section id="reorder-section" hidden></section>
 
                 <div class="cat-block">
-                    <div class="section-title">الأقسام</div>
+                    <div class="section-title" data-i18n="categories">الأقسام</div>
                     <div id="categories-container" class="chips"></div>
                 </div>
 
@@ -840,59 +865,59 @@
 
             <button type="button" class="cart-bar" id="cart-bar" onclick="openCart()" hidden>
                 <span class="cb-count" id="cart-count">0</span>
-                <span>عرض السلة</span>
-                <span><span id="cart-total">0.00</span> د.أ</span>
+                <span data-i18n="viewCart">عرض السلة</span>
+                <span><span id="cart-total">0.00</span> <span data-i18n="cur">د.أ</span></span>
             </button>
         </div>
 
         <!-- 5. شاشة السلة وإتمام الطلب -->
         <div id="cart-screen" class="screen">
             <div class="top-bar">
-                <button type="button" class="back-btn" onclick="backToStore()" aria-label="رجوع">→</button>
-                <h3>سلة المشتريات</h3>
-                <button type="button" class="link-btn" onclick="clearCart()">تفريغ السلة</button>
+                <button type="button" class="back-btn" onclick="backToStore()" data-i18n-aria="back" aria-label="رجوع">→</button>
+                <h3 data-i18n="cartTitle">سلة المشتريات</h3>
+                <button type="button" class="link-btn" data-i18n="clearCart" onclick="clearCart()">تفريغ السلة</button>
             </div>
 
             <div class="cart-body">
                 <div class="box">
-                    <h4>أصنافك</h4>
+                    <h4 data-i18n="yourItems">أصنافك</h4>
                     <p class="cart-branch" id="cart-branch-display"></p>
                     <div id="cart-items"></div>
                 </div>
 
                 <div class="box">
-                    <h4>طريقة الاستلام</h4>
+                    <h4 data-i18n="receiveMethod">طريقة الاستلام</h4>
                     <div class="seg">
-                        <button type="button" class="seg-btn active" data-mode="pickup" onclick="setMode('pickup')">🏬 استلام من الفرع</button>
-                        <button type="button" class="seg-btn" data-mode="delivery" onclick="setMode('delivery')">🛵 توصيل</button>
+                        <button type="button" class="seg-btn active" data-mode="pickup" data-i18n="pickup" onclick="setMode('pickup')">🏬 استلام من الفرع</button>
+                        <button type="button" class="seg-btn" data-mode="delivery" data-i18n="delivery" onclick="setMode('delivery')">🛵 توصيل</button>
                     </div>
                     <input type="hidden" id="cust-mode" value="pickup">
                 </div>
 
                 <div class="box">
-                    <h4>بياناتك</h4>
+                    <h4 data-i18n="yourDetails">بياناتك</h4>
                     <div class="form-group">
-                        <label for="cust-name">الاسم</label>
+                        <label for="cust-name" data-i18n="name">الاسم</label>
                         <input type="text" id="cust-name" class="form-control" autocomplete="name">
                     </div>
                     <div class="form-group">
-                        <label for="cust-phone">رقم الهاتف</label>
+                        <label for="cust-phone" data-i18n="phone">رقم الهاتف</label>
                         <input type="tel" id="cust-phone" class="form-control" autocomplete="tel" inputmode="tel" placeholder="07XXXXXXXX">
                     </div>
                     <div class="form-group" id="address-group" style="display: none;">
-                        <label for="cust-address">عنوان التوصيل</label>
+                        <label for="cust-address" data-i18n="address">عنوان التوصيل</label>
                         <input type="text" id="cust-address" class="form-control" autocomplete="street-address">
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
-                        <label for="cust-notes">ملاحظات (اختياري)</label>
+                        <label for="cust-notes" data-i18n="notes">ملاحظات (اختياري)</label>
                         <textarea id="cust-notes" class="form-control" rows="2"></textarea>
                     </div>
                 </div>
 
                 <div class="box">
-                    <h4>ملخص الطلب</h4>
-                    <div class="sum-row"><span>عدد القطع</span><span id="cart-screen-units">0</span></div>
-                    <div class="sum-row total"><span>الإجمالي</span><span><span id="cart-screen-total">0.00</span> د.أ</span></div>
+                    <h4 data-i18n="orderSummary">ملخص الطلب</h4>
+                    <div class="sum-row"><span data-i18n="units">عدد القطع</span><span id="cart-screen-units">0</span></div>
+                    <div class="sum-row total"><span data-i18n="total">الإجمالي</span><span><span id="cart-screen-total">0.00</span> <span data-i18n="cur">د.أ</span></span></div>
                 </div>
 
                 <p id="order-status" class="order-status" role="status"></p>
@@ -900,8 +925,8 @@
 
             <div class="cart-footer">
                 <button type="button" class="btn-primary" onclick="sendOrder()">
-                    <span>إرسال الطلب عبر واتساب</span>
-                    <span><span id="cart-footer-total">0.00</span> د.أ</span>
+                    <span data-i18n="sendWhatsApp">إرسال الطلب عبر واتساب</span>
+                    <span><span id="cart-footer-total">0.00</span> <span data-i18n="cur">د.أ</span></span>
                 </button>
             </div>
         </div>
@@ -910,13 +935,13 @@
         <div id="success-screen" class="screen">
             <div class="success-body">
                 <div class="success-icon" aria-hidden="true">✓</div>
-                <h2>تم تجهيز طلبك</h2>
+                <h2 data-i18n="orderReady">تم تجهيز طلبك</h2>
                 <div class="order-id" id="success-order-id"></div>
-                <p>فُتحت رسالة الطلب في واتساب. اضغط <b>إرسال</b> هناك لإتمام الطلب، فالطلب لا يصل إلى الفرع قبل ذلك.</p>
+                <p data-i18n-html="successText">فُتحت رسالة الطلب في واتساب. اضغط <b>إرسال</b> هناك لإتمام الطلب، فالطلب لا يصل إلى الفرع قبل ذلك.</p>
                 <div class="success-actions">
-                    <button type="button" class="btn-primary" onclick="reopenWhatsApp()">فتح واتساب مرة ثانية</button>
-                    <button type="button" class="btn-secondary" onclick="finishOrder()">تم الإرسال، تفريغ السلة والعودة للمتجر</button>
-                    <button type="button" class="btn-secondary" onclick="backToStore()">العودة للمتجر مع إبقاء السلة</button>
+                    <button type="button" class="btn-primary" data-i18n="reopenWA" onclick="reopenWhatsApp()">فتح واتساب مرة ثانية</button>
+                    <button type="button" class="btn-secondary" data-i18n="doneSent" onclick="finishOrder()">تم الإرسال، تفريغ السلة والعودة للمتجر</button>
+                    <button type="button" class="btn-secondary" data-i18n="backKeep" onclick="backToStore()">العودة للمتجر مع إبقاء السلة</button>
                 </div>
             </div>
         </div>
@@ -956,6 +981,248 @@
         const LAST_ORDER_KEY = 'jj_last_order_v1';
         const CUSTOMER_KEY = 'jj_customer_v1';
         const SESSION_KEY = 'jj_session_v1';
+
+        const LANG_KEY = 'jj_lang_v1';
+
+        // ===== اللغات: عربي / English =====
+        // ملاحظة: رسالة واتساب وصفوف الشيت تبقى بالعربية دائماً لأن موظفي الفرع يقرؤونها،
+        // وتغيير اللغة يخص واجهة الزبون فقط.
+        const I18N = {
+            ar: {
+                welcomeHello: 'أهلاً وسهلاً بكم',
+                storeName: 'سوبر ماركت جي جي',
+                welcomeSub: 'مساعد التسوق الذكي لجميع الأصناف والأسعار!',
+                startShopping: 'ابدأ التسوق',
+                footer: '© ٢٠٢٦ سوبر ماركت جي جي. جميع الحقوق محفوظة.',
+                authTitleLogin: 'مرحبًا بعودتك',
+                authTitleReg: 'أهلاً بك في جي جي',
+                authSub: 'سجّل دخولك برقم هاتفك لتحفظ بياناتك وتطلب أسرع',
+                tabLogin: 'تسجيل الدخول',
+                tabRegister: 'حساب جديد',
+                name: 'الاسم',
+                phone: 'رقم الهاتف',
+                password: 'كلمة المرور',
+                submitLogin: 'تسجيل الدخول',
+                submitReg: 'إنشاء الحساب',
+                guest: 'متابعة كضيف بدون حساب',
+                working: 'جاري المعالجة...',
+                chooseBranchTitle: 'اختر الفرع الأقرب لك',
+                chooseBranchSub: 'حدد الفرع المناسب لعرض المنتجات والأقسام',
+                confirmBranch: 'تأكيد والمتابعة للمتجر',
+                b1Name: 'الفرع الرئيسي (عبدون)',
+                b1Short: 'الفرع الرئيسي - عبدون',
+                b1Addr: 'شارع احمد فوزي بجانب السفارة السعودية',
+                b2Name: 'فرع النخيل',
+                b2Addr: 'شارع الاميرة نجلاء بنت عاصم - النخيل افنيو',
+                orderFrom: 'الطلب من',
+                pickBranch: 'اختر الفرع',
+                changeBranchAria: 'تغيير الفرع',
+                logout: 'خروج',
+                searchPh: 'ابحث باسم المنتج أو الباركود...',
+                clearSearch: 'مسح البحث',
+                promoTitle: 'كل احتياجاتك من سوبر ماركت جي جي',
+                promoText: 'اختر أصنافك، وأرسل طلبك لفرعك عبر واتساب بخطوات بسيطة.',
+                categories: 'الأقسام',
+                allItems: 'جميع الأصناف',
+                showAll: 'عرض الكل',
+                viewCart: 'عرض السلة',
+                cur: 'د.أ',
+                back: 'رجوع',
+                cartTitle: 'سلة المشتريات',
+                clearCart: 'تفريغ السلة',
+                yourItems: 'أصنافك',
+                receiveMethod: 'طريقة الاستلام',
+                pickup: '🏬 استلام من الفرع',
+                delivery: '🛵 توصيل',
+                yourDetails: 'بياناتك',
+                address: 'عنوان التوصيل',
+                notes: 'ملاحظات (اختياري)',
+                orderSummary: 'ملخص الطلب',
+                units: 'عدد القطع',
+                total: 'الإجمالي',
+                sendWhatsApp: 'إرسال الطلب عبر واتساب',
+                orderReady: 'تم تجهيز طلبك',
+                successText: 'فُتحت رسالة الطلب في واتساب. اضغط <b>إرسال</b> هناك لإتمام الطلب، فالطلب لا يصل إلى الفرع قبل ذلك.',
+                reopenWA: 'فتح واتساب مرة ثانية',
+                doneSent: 'تم الإرسال، تفريغ السلة والعودة للمتجر',
+                backKeep: 'العودة للمتجر مع إبقاء السلة',
+                loadFail: 'تعذر جلب الأصناف، تأكد من اتصال الإنترنت.',
+                retry: 'إعادة المحاولة',
+                addToCartAria: 'إضافة {name} للسلة',
+                decAria: 'إنقاص الكمية',
+                incAria: 'زيادة الكمية',
+                off: 'خصم {n}%',
+                noMatch: 'لا توجد منتجات مطابقة.',
+                loadMore: 'عرض المزيد ({n} صنف متبقٍ)',
+                searchResults: 'نتائج البحث',
+                barcode: 'الباركود: ',
+                removeFromCart: 'إزالة من السلة',
+                updateCart: 'تحديث السلة',
+                addCart: 'أضف للسلة',
+                reorderTitle: 'اطلب مجدداً',
+                reorderSub: 'طلبك السابق: {n} صنف',
+                reorderBtn: 'أضف للسلة',
+                reorderAria: 'إضافة الطلب السابق للسلة',
+                cartEmptyAlert: 'عربة التسوق فارغة!',
+                branchPrefix: 'الفرع: ',
+                cartEmpty: 'السلة فارغة.',
+                perPiece: '{p} د.أ للقطعة',
+                needNamePhone: 'الرجاء إدخال الاسم ورقم الهاتف.',
+                needAddress: 'الرجاء إدخال عنوان التوصيل.',
+                'err.not_configured': 'خدمة الحسابات غير مفعّلة بعد. يمكنك المتابعة كضيف.',
+                'err.network': 'تعذر الاتصال. تأكد من الإنترنت وحاول مرة ثانية.',
+                'err.bad_phone': 'رقم الهاتف غير صحيح.',
+                'err.bad_name': 'الرجاء إدخال الاسم.',
+                'err.bad_password': 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.',
+                'err.exists': 'هذا الرقم مسجَّل مسبقاً. سجّل دخولك بدلاً من ذلك.',
+                'err.invalid': 'رقم الهاتف أو كلمة المرور غير صحيحة.',
+                'err.locked': 'محاولات كثيرة خاطئة. حاول بعد 10 دقائق.',
+                'err.unexpected': 'حدث خطأ غير متوقع. حاول مرة ثانية.'
+            },
+            en: {
+                welcomeHello: 'Welcome',
+                storeName: "JJ's Supermarket",
+                welcomeSub: 'Your smart shopping assistant for all items and prices!',
+                startShopping: 'Start shopping',
+                footer: "© 2026 JJ's Supermarket. All rights reserved.",
+                authTitleLogin: 'Welcome back',
+                authTitleReg: "Welcome to JJ's",
+                authSub: 'Sign in with your phone number to save your details and order faster',
+                tabLogin: 'Sign in',
+                tabRegister: 'New account',
+                name: 'Name',
+                phone: 'Phone number',
+                password: 'Password',
+                submitLogin: 'Sign in',
+                submitReg: 'Create account',
+                guest: 'Continue as guest',
+                working: 'Please wait...',
+                chooseBranchTitle: 'Choose your nearest branch',
+                chooseBranchSub: 'Pick a branch to see its products and categories',
+                confirmBranch: 'Confirm and go to the store',
+                b1Name: 'Main Branch (Abdoun)',
+                b1Short: 'Main Branch – Abdoun',
+                b1Addr: 'Ahmad Fawzi St., next to the Saudi Embassy',
+                b2Name: 'Al-Nakheel Branch',
+                b2Addr: 'Princess Najla bint Asem St. – Nakheel Avenue',
+                orderFrom: 'Ordering from',
+                pickBranch: 'Choose branch',
+                changeBranchAria: 'Change branch',
+                logout: 'Log out',
+                searchPh: 'Search by product name or barcode...',
+                clearSearch: 'Clear search',
+                promoTitle: "All your needs from JJ's Supermarket",
+                promoText: 'Pick your items and send your order to your branch via WhatsApp in a few simple steps.',
+                categories: 'Categories',
+                allItems: 'All items',
+                showAll: 'All',
+                viewCart: 'View cart',
+                cur: 'JD',
+                back: 'Back',
+                cartTitle: 'Shopping cart',
+                clearCart: 'Clear cart',
+                yourItems: 'Your items',
+                receiveMethod: 'Pickup or delivery',
+                pickup: '🏬 Pick up',
+                delivery: '🛵 Delivery',
+                yourDetails: 'Your details',
+                address: 'Delivery address',
+                notes: 'Notes (optional)',
+                orderSummary: 'Order summary',
+                units: 'Items',
+                total: 'Total',
+                sendWhatsApp: 'Send order via WhatsApp',
+                orderReady: 'Your order is ready',
+                successText: "The order message has opened in WhatsApp. Press <b>Send</b> there to complete your order — it won't reach the branch until you do.",
+                reopenWA: 'Open WhatsApp again',
+                doneSent: 'Sent — clear cart and return to store',
+                backKeep: 'Back to store, keep cart',
+                loadFail: "Couldn't load items. Check your internet connection.",
+                retry: 'Try again',
+                addToCartAria: 'Add {name} to cart',
+                decAria: 'Decrease quantity',
+                incAria: 'Increase quantity',
+                off: '{n}% off',
+                noMatch: 'No matching products.',
+                loadMore: 'Show more ({n} remaining)',
+                searchResults: 'Search results',
+                barcode: 'Barcode: ',
+                removeFromCart: 'Remove from cart',
+                updateCart: 'Update cart',
+                addCart: 'Add to cart',
+                reorderTitle: 'Order again',
+                reorderSub: 'Your last order: {n} items',
+                reorderBtn: 'Add to cart',
+                reorderAria: 'Add your last order to the cart',
+                cartEmptyAlert: 'Your cart is empty!',
+                branchPrefix: 'Branch: ',
+                cartEmpty: 'Your cart is empty.',
+                perPiece: '{p} JD each',
+                needNamePhone: 'Please enter your name and phone number.',
+                needAddress: 'Please enter the delivery address.',
+                'err.not_configured': 'Accounts are not enabled yet. You can continue as a guest.',
+                'err.network': "Couldn't connect. Check your internet and try again.",
+                'err.bad_phone': 'Invalid phone number.',
+                'err.bad_name': 'Please enter your name.',
+                'err.bad_password': 'Password must be at least 6 characters.',
+                'err.exists': 'This number is already registered. Please sign in instead.',
+                'err.invalid': 'Incorrect phone number or password.',
+                'err.locked': 'Too many failed attempts. Try again in 10 minutes.',
+                'err.unexpected': 'Something went wrong. Please try again.'
+            }
+        };
+
+        // اللغة الافتراضية العربية؛ تُحفظ في هذا الجهاز بعد أول تبديل
+        let lang = (() => {
+            try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ar'; } catch { return 'ar'; }
+        })();
+
+        function tr(key, vars) {
+            let s = (I18N[lang] && I18N[lang][key]);
+            if (s === undefined) s = I18N.ar[key];
+            if (s === undefined) s = key;
+            if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+            return s;
+        }
+
+        // أسماء المنتجات والأقسام تأتي من الشيت بالعربية؛ إن وُجدت أعمدة إنجليزية (name_en / group_en) تُعرض في وضع English
+        function pname(p) { return (lang === 'en' && p.nameEn) ? p.nameEn : p.name; }
+        function gname(p) { return (lang === 'en' && p.groupEn) ? p.groupEn : p.group; }
+
+        // مفتاح الفرع (عربي، يُرسل للشيت والواتساب) → نص العرض حسب اللغة
+        const BRANCH_LABEL_KEYS = { 'الفرع الرئيسي - عبدون': 'b1Short', 'فرع النخيل': 'b2Name' };
+        function branchLabel(key) { return BRANCH_LABEL_KEYS[key] ? tr(BRANCH_LABEL_KEYS[key]) : key; }
+        function refreshBranchLabel() {
+            document.getElementById('user-branch-display').innerText = selectedBranchName ? branchLabel(selectedBranchName) : tr('pickBranch');
+        }
+
+        function applyLang() {
+            const d = I18N[lang];
+            document.documentElement.lang = lang;
+            document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+            document.querySelectorAll('[data-i18n]').forEach(n => { if (d[n.dataset.i18n] !== undefined) n.textContent = d[n.dataset.i18n]; });
+            document.querySelectorAll('[data-i18n-html]').forEach(n => { if (d[n.dataset.i18nHtml] !== undefined) n.innerHTML = d[n.dataset.i18nHtml]; });
+            document.querySelectorAll('[data-i18n-ph]').forEach(n => { n.placeholder = d[n.dataset.i18nPh]; });
+            document.querySelectorAll('[data-i18n-aria]').forEach(n => { n.setAttribute('aria-label', d[n.dataset.i18nAria]); });
+            document.querySelectorAll('.lang-toggle').forEach(b => { b.textContent = lang === 'ar' ? 'EN' : 'عربي'; });
+            document.querySelectorAll('.back-btn').forEach(b => { b.textContent = lang === 'ar' ? '→' : '←'; });
+
+            setAuthMode(authMode);
+            refreshBranchLabel();
+            closeProduct();
+            if (allProducts.length) {
+                renderCategories(allProducts);
+                filterProducts();
+                renderReorder();
+            }
+            updateCartSummary();
+        }
+
+        function toggleLang() {
+            lang = lang === 'ar' ? 'en' : 'ar';
+            try { localStorage.setItem(LANG_KEY, lang); } catch { /* التخزين غير متاح */ }
+            applyLang();
+        }
 
         // ===== الحالة =====
         let selectedBranchName = "";
@@ -1006,6 +1273,7 @@
         function goToScreen(screenId) {
             document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
             document.getElementById(screenId).classList.add('active');
+            document.querySelector('.app-container').dataset.screen = screenId;
         }
 
         // ===== الحسابات: تسجيل الدخول =====
@@ -1052,16 +1320,6 @@
             }
         }
 
-        const AUTH_ERRORS = {
-            not_configured: 'خدمة الحسابات غير مفعّلة بعد. يمكنك المتابعة كضيف.',
-            network: 'تعذر الاتصال. تأكد من الإنترنت وحاول مرة ثانية.',
-            bad_phone: 'رقم الهاتف غير صحيح.',
-            bad_name: 'الرجاء إدخال الاسم.',
-            bad_password: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.',
-            exists: 'هذا الرقم مسجَّل مسبقاً. سجّل دخولك بدلاً من ذلك.',
-            invalid: 'رقم الهاتف أو كلمة المرور غير صحيحة.',
-            locked: 'محاولات كثيرة خاطئة. حاول بعد 10 دقائق.'
-        };
 
         function setAuthMode(mode) {
             authMode = mode;
@@ -1069,8 +1327,8 @@
             document.getElementById('tab-login').classList.toggle('active', !isReg);
             document.getElementById('tab-register').classList.toggle('active', isReg);
             document.getElementById('auth-name-group').style.display = isReg ? 'block' : 'none';
-            document.getElementById('auth-submit').innerText = isReg ? 'إنشاء الحساب' : 'تسجيل الدخول';
-            document.getElementById('auth-title').innerText = isReg ? 'أهلاً بك في جي جي' : 'مرحبًا بعودتك';
+            document.getElementById('auth-submit').innerText = tr(isReg ? 'submitReg' : 'submitLogin');
+            document.getElementById('auth-title').innerText = tr(isReg ? 'authTitleReg' : 'authTitleLogin');
             document.getElementById('auth-password').autocomplete = isReg ? 'new-password' : 'current-password';
             document.getElementById('auth-status').innerText = '';
         }
@@ -1085,19 +1343,19 @@
             const password = document.getElementById('auth-password').value;
             const isReg = authMode === 'register';
 
-            if (isReg && !name) { status.innerText = AUTH_ERRORS.bad_name; return; }
-            if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) { status.innerText = AUTH_ERRORS.bad_phone; return; }
-            if (!password || (isReg && password.length < 6)) { status.innerText = AUTH_ERRORS.bad_password; return; }
+            if (isReg && !name) { status.innerText = tr('err.bad_name'); return; }
+            if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) { status.innerText = tr('err.bad_phone'); return; }
+            if (!password || (isReg && password.length < 6)) { status.innerText = tr('err.bad_password'); return; }
 
             authBusy = true;
             submit.disabled = true;
-            status.innerText = 'جاري المعالجة...';
+            status.innerText = tr('working');
             const r = await authCall({ action: authMode, name: name, phone: phone, password: password });
             authBusy = false;
             submit.disabled = false;
 
             if (!r || !r.ok) {
-                status.innerText = AUTH_ERRORS[r && r.error] || 'حدث خطأ غير متوقع. حاول مرة ثانية.';
+                status.innerText = (r && r.error && I18N[lang]['err.' + r.error]) || tr('err.unexpected');
                 return;
             }
 
@@ -1160,7 +1418,7 @@
             if (!selectedBranchName) return;
 
             localStorage.setItem('jj_selected_branch', selectedBranchName);
-            document.getElementById('user-branch-display').innerText = selectedBranchName;
+            refreshBranchLabel();
 
             goToScreen('store-screen');
             if (allProducts.length === 0) await fetchAllProducts();
@@ -1195,20 +1453,23 @@
                         oldPrice: (oldRaw > price) ? oldRaw : 0,
                         name: name,
                         group: item.group ? item.group.toString().trim() : 'المواد العامة',
-                        image: safeImg(item.image)
+                        image: safeImg(item.image),
+                        // أسماء إنجليزية اختيارية: أضف أعمدة name_en و group_en في الشيت لتظهر في وضع English
+                        nameEn: String(item.name_en || item.nameEn || item['الاسم بالإنجليزي'] || '').trim(),
+                        groupEn: String(item.group_en || item.groupEn || item['التصنيف بالإنجليزي'] || '').trim()
                     };
                 });
 
                 syncCartWithProducts();
                 currentSelectedGroup = "ALL";
                 renderCategories(allProducts);
-                showList(allProducts, "جميع الأصناف (" + allProducts.length + ")");
+                showList(allProducts, tr('allItems') + " (" + allProducts.length + ")");
                 renderReorder();
             } catch (error) {
                 console.error("خطأ في جلب البيانات:", error);
                 container.innerHTML = '';
-                container.appendChild(message('تعذر جلب الأصناف، تأكد من اتصال الإنترنت.', true));
-                const retry = btn('retry-btn', 'إعادة المحاولة', '', fetchAllProducts);
+                container.appendChild(message(tr('loadFail'), true));
+                const retry = btn('retry-btn', tr('retry'), '', fetchAllProducts);
                 container.appendChild(retry);
             }
         }
@@ -1231,7 +1492,7 @@
 
             const groups = new Map();
             productsList.forEach(p => {
-                if (!groups.has(p.group)) groups.set(p.group, p.image);
+                if (!groups.has(p.group)) groups.set(p.group, p);
             });
 
             const addCategory = (name, imgSrc, group) => {
@@ -1244,8 +1505,8 @@
                 catContainer.appendChild(item);
             };
 
-            addCategory('عرض الكل', ALL_IMG, 'ALL');
-            groups.forEach((img, name) => addCategory(name, img, name));
+            addCategory(tr('showAll'), ALL_IMG, 'ALL');
+            groups.forEach((p, name) => addCategory(gname(p), p.image, name));
         }
 
         function filterByGroup(groupName, element) {
@@ -1254,10 +1515,10 @@
 
             currentSelectedGroup = groupName;
             if (groupName === 'ALL') {
-                showList(allProducts, "جميع الأصناف (" + allProducts.length + ")");
+                showList(allProducts, tr('allItems') + " (" + allProducts.length + ")");
             } else {
                 const filtered = allProducts.filter(p => p.group === groupName);
-                showList(filtered, groupName + " (" + filtered.length + ")");
+                showList(filtered, (filtered[0] ? gname(filtered[0]) : groupName) + " (" + filtered.length + ")");
             }
         }
 
@@ -1280,13 +1541,13 @@
                 wrap.innerHTML = '';
                 const q = qtyOf(p.key);
                 if (!q) {
-                    wrap.appendChild(btn('add-circle', '+', 'إضافة ' + p.name + ' للسلة', () => addToCart(p)));
+                    wrap.appendChild(btn('add-circle', '+', tr('addToCartAria', { name: pname(p) }), () => addToCart(p)));
                 } else {
                     const st = el('div', 'stepper');
                     st.append(
-                        btn('', '−', 'إنقاص الكمية', () => changeQty(p.key, -1)),
+                        btn('', '−', tr('decAria'), () => changeQty(p.key, -1)),
                         el('span', 'num', String(q)),
-                        btn('', '+', 'زيادة الكمية', () => changeQty(p.key, 1))
+                        btn('', '+', tr('incAria'), () => changeQty(p.key, 1))
                     );
                     wrap.appendChild(st);
                 }
@@ -1299,7 +1560,7 @@
 
         function priceBlock(p, withUnit) {
             const box = el('div', 'pprice');
-            box.append(el('span', '', money(p.price)), el('small', '', withUnit ? ' د.أ' : ' د.أ'));
+            box.append(el('span', '', money(p.price)), el('small', '', ' ' + tr('cur')));
             if (p.oldPrice) box.appendChild(el('span', 'pold', money(p.oldPrice)));
             return box;
         }
@@ -1310,19 +1571,19 @@
 
             const imgWrap = el('div', 'pimg-wrap');
             const img = el('img', 'pimg');
-            img.alt = p.name;
+            img.alt = pname(p);
             img.loading = 'lazy';
             setImg(img, p.image);
             imgWrap.appendChild(img);
 
             if (p.oldPrice) {
                 const off = Math.round((1 - p.price / p.oldPrice) * 100);
-                if (off > 0) imgWrap.appendChild(el('span', 'badge-off', 'خصم ' + off + '%'));
+                if (off > 0) imgWrap.appendChild(el('span', 'badge-off', tr('off', { n: off })));
             }
             imgWrap.appendChild(makeCardControl(p));
 
             const info = el('div', 'pinfo');
-            info.append(priceBlock(p, true), el('div', 'pname', p.name));
+            info.append(priceBlock(p, true), el('div', 'pname', pname(p)));
 
             card.append(imgWrap, info);
             return card;
@@ -1334,14 +1595,14 @@
             container.innerHTML = '';
 
             if (currentList.length === 0) {
-                container.appendChild(message('لا توجد منتجات مطابقة.'));
+                container.appendChild(message(tr('noMatch')));
                 return;
             }
 
             currentList.slice(0, visibleCount).forEach(p => container.appendChild(productCard(p)));
 
             if (currentList.length > visibleCount) {
-                const more = btn('load-more', 'عرض المزيد (' + (currentList.length - visibleCount) + ' صنف متبقٍ)', '', () => {
+                const more = btn('load-more', tr('loadMore', { n: currentList.length - visibleCount }), '', () => {
                     visibleCount += PAGE_SIZE;
                     const body = document.getElementById('store-body');
                     const top = body.scrollTop;
@@ -1366,10 +1627,12 @@
 
             const filtered = allProducts.filter(p =>
                 p.name.toLowerCase().includes(query) ||
+                (p.nameEn || '').toLowerCase().includes(query) ||
                 p.barcode.toLowerCase().includes(query) ||
-                p.group.toLowerCase().includes(query)
+                p.group.toLowerCase().includes(query) ||
+                (p.groupEn || '').toLowerCase().includes(query)
             );
-            showList(filtered, "نتائج البحث (" + filtered.length + ")");
+            showList(filtered, tr('searchResults') + " (" + filtered.length + ")");
         }
 
         function clearSearch() {
@@ -1385,11 +1648,11 @@
             sheet.innerHTML = '';
 
             const img = el('img', 'sheet-img');
-            img.alt = p.name;
+            img.alt = pname(p);
             setImg(img, p.image);
 
             const price = el('div', 'sheet-price');
-            price.append(el('span', '', money(p.price)), el('small', '', ' د.أ'));
+            price.append(el('span', '', money(p.price)), el('small', '', ' ' + tr('cur')));
             if (p.oldPrice) price.appendChild(el('span', 'pold', money(p.oldPrice)));
 
             let n = Math.max(1, qtyOf(p.key));
@@ -1402,13 +1665,13 @@
             const paint = () => {
                 numEl.textContent = String(n);
                 addBtn.classList.toggle('remove', n === 0);
-                if (n === 0) addBtn.textContent = 'إزالة من السلة';
-                else if (inCart()) addBtn.textContent = 'تحديث السلة · ' + money(p.price * n) + ' د.أ';
-                else addBtn.textContent = 'أضف للسلة · ' + money(p.price * n) + ' د.أ';
+                if (n === 0) addBtn.textContent = tr('removeFromCart');
+                else if (inCart()) addBtn.textContent = tr('updateCart') + ' · ' + money(p.price * n) + ' ' + tr('cur');
+                else addBtn.textContent = tr('addCart') + ' · ' + money(p.price * n) + ' ' + tr('cur');
             };
 
-            const minus = btn('', '−', 'إنقاص الكمية', () => { if (n > (inCart() ? 0 : 1)) { n--; paint(); } });
-            const plus = btn('', '+', 'زيادة الكمية', () => { if (n < 99) { n++; paint(); } });
+            const minus = btn('', '−', tr('decAria'), () => { if (n > (inCart() ? 0 : 1)) { n--; paint(); } });
+            const plus = btn('', '+', tr('incAria'), () => { if (n < 99) { n++; paint(); } });
             addBtn.onclick = () => { setQty(p, n); closeProduct(); };
             paint();
 
@@ -1417,8 +1680,8 @@
             const actions = el('div', 'sheet-actions');
             actions.append(qty, addBtn);
 
-            sheet.append(el('div', 'sheet-grab'), img, el('h3', '', p.name), el('div', 'sheet-group', p.group), price);
-            if (p.barcode) sheet.appendChild(el('div', 'sheet-code', 'الباركود: ' + p.barcode));
+            sheet.append(el('div', 'sheet-grab'), img, el('h3', '', pname(p)), el('div', 'sheet-group', gname(p)), price);
+            if (p.barcode) sheet.appendChild(el('div', 'sheet-code', tr('barcode') + p.barcode));
             sheet.appendChild(actions);
 
             document.getElementById('product-sheet').classList.add('open');
@@ -1529,8 +1792,8 @@
 
             const card = el('div', 'reorder-card');
             const txt = el('div');
-            txt.append(el('h4', '', 'اطلب مجدداً'), el('p', '', 'طلبك السابق: ' + available.length + ' صنف'));
-            card.append(txt, btn('reorder-btn', 'أضف للسلة', 'إضافة الطلب السابق للسلة', reorderLast));
+            txt.append(el('h4', '', tr('reorderTitle')), el('p', '', tr('reorderSub', { n: available.length })));
+            card.append(txt, btn('reorder-btn', tr('reorderBtn'), tr('reorderAria'), reorderLast));
             box.appendChild(card);
             box.hidden = false;
         }
@@ -1549,7 +1812,7 @@
         // ===== شاشة السلة =====
         function openCart() {
             if (Object.keys(cart).length === 0) {
-                alert('عربة التسوق فارغة!');
+                alert(tr('cartEmptyAlert'));
                 return;
             }
             closeProduct();
@@ -1567,10 +1830,10 @@
             const t = cartTotals();
             const list = document.getElementById('cart-items');
             list.innerHTML = '';
-            document.getElementById('cart-branch-display').innerText = selectedBranchName ? 'الفرع: ' + selectedBranchName : '';
+            document.getElementById('cart-branch-display').innerText = selectedBranchName ? tr('branchPrefix') + branchLabel(selectedBranchName) : '';
 
             if (t.items.length === 0) {
-                list.appendChild(message('السلة فارغة.'));
+                list.appendChild(message(tr('cartEmpty')));
             }
 
             const byKey = new Map(allProducts.map(p => [p.key, p]));
@@ -1583,13 +1846,13 @@
                 setImg(thumb, byKey.has(it.key) ? byKey.get(it.key).image : FALLBACK_IMG);
 
                 const info = el('div', 'cart-row-info');
-                info.append(el('h4', '', it.name), el('p', '', money(it.price) + ' د.أ للقطعة'));
+                info.append(el('h4', '', byKey.has(it.key) ? pname(byKey.get(it.key)) : it.name), el('p', '', tr('perPiece', { p: money(it.price) })));
 
                 const qty = el('div', 'qty');
                 qty.append(
-                    btn('qty-btn', '−', 'إنقاص الكمية', () => changeQty(it.key, -1)),
+                    btn('qty-btn', '−', tr('decAria'), () => changeQty(it.key, -1)),
                     el('span', 'qty-num', String(it.qty)),
-                    btn('qty-btn', '+', 'زيادة الكمية', () => changeQty(it.key, 1))
+                    btn('qty-btn', '+', tr('incAria'), () => changeQty(it.key, 1))
                 );
 
                 const line = el('span', 'cart-line-total', money(it.price * it.qty));
@@ -1660,7 +1923,7 @@
             const status = document.getElementById('order-status');
             const t = cartTotals();
 
-            if (t.items.length === 0) { status.innerText = 'السلة فارغة.'; return; }
+            if (t.items.length === 0) { status.innerText = I18N[lang].cartEmpty; return; }
 
             const name = fieldValue('cust-name');
             const phone = fieldValue('cust-phone');
@@ -1668,9 +1931,9 @@
             const notes = fieldValue('cust-notes');
             const isDelivery = document.getElementById('cust-mode').value === 'delivery';
 
-            if (!name || !phone) { status.innerText = 'الرجاء إدخال الاسم ورقم الهاتف.'; return; }
-            if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) { status.innerText = 'رقم الهاتف غير صحيح.'; return; }
-            if (isDelivery && !address) { status.innerText = 'الرجاء إدخال عنوان التوصيل.'; return; }
+            if (!name || !phone) { status.innerText = I18N[lang].needNamePhone; return; }
+            if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) { status.innerText = I18N[lang]['err.bad_phone']; return; }
+            if (isDelivery && !address) { status.innerText = I18N[lang].needAddress; return; }
 
             const lines = t.items.map(it =>
                 '• ' + it.name + (it.key !== it.name ? ' (باركود: ' + it.key + ')' : '') +
@@ -1757,11 +2020,11 @@
             const savedBranch = localStorage.getItem('jj_selected_branch');
             if (savedBranch) {
                 selectedBranchName = savedBranch;
-                document.getElementById('user-branch-display').innerText = savedBranch;
+                refreshBranchLabel();
             }
             loadCustomer();
             applySession();
-            updateCartSummary();
+            applyLang();
 
             // زبون مسجَّل دخوله: ندخله مباشرة للمتجر (أو لاختيار الفرع) بدل شاشة الترحيب
             if (session) {
