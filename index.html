@@ -377,7 +377,7 @@
             flex-direction: column;
         }
 
-        .pimg-wrap { position: relative; aspect-ratio: 1 / 1; background: #fff; }
+        .pimg-wrap { position: relative; aspect-ratio: 1 / 1; background: #fff; border-bottom: 1px solid #f3f3f3; }
 
         .pimg {
             width: 100%;
@@ -738,7 +738,18 @@
         /* صور المنتجات: أيقونة محايدة بدل صورة عامة، وحركة خفيفة أثناء البحث عن الصورة */
         .pimg.ph, .sheet-img.ph { padding: 26%; }
         .cart-thumb.ph { padding: 10px; }
-        .chip img.ph { object-fit: contain; padding: 14px; background: #f0f0f0; }
+
+        /* خلفية بيضاء دائماً. multiply يدمج خلفية الصورة البيضاء، والفلتر يحوّل الرمادي الفاتح لأبيض ويزيد الوضوح قليلاً */
+        .pimg-wrap, .sheet-img-wrap, .sheet-img, .cart-thumb { background: #fff; }
+        .pimg:not(.ph), .sheet-img:not(.ph), .cart-thumb:not(.ph) {
+            mix-blend-mode: multiply;
+            filter: brightness(1.04) contrast(1.06);
+        }
+
+        /* أيقونات الأقسام: الصنف كاملاً داخل دائرة بيضاء بدل قصّه */
+        .chip img { object-fit: contain; padding: 5px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+        .chip img[data-group="ALL"] { object-fit: cover; padding: 0; }
+        .chip img.ph { object-fit: contain; padding: 14px; background: #f3f3f3; }
         img.loading { animation: imgPulse 1.2s ease-in-out infinite; }
         @keyframes imgPulse { 50% { opacity: 0.45; } }
 
@@ -1435,6 +1446,8 @@
             p.imgApprox = false;
             p.imgState = p.image ? 'sheet' : 'idle';   // sheet | idle | loading | web | none
             p.imgRetryAt = 0;
+            p.imgClean = '';          // نسخة معالَجة بخلفية بيضاء (blob) إن أمكن
+            p.cleanState = 'idle';    // idle | busy | done | skip
         }
 
         function enqueueImageJob(job, urgent) {
@@ -1476,12 +1489,14 @@
         }
 
         function paintImg(img, p) {
-            const want = p.imgUrl || PLACEHOLDER;
+            const shown = p.imgClean || p.imgUrl;
+            const want = shown || PLACEHOLDER;
             if (img.getAttribute('src') !== want) img.src = want;
-            img.classList.toggle('ph', !p.imgUrl);
+            img.classList.toggle('ph', !shown);
             img.classList.toggle('loading', p.imgState === 'loading');
             const badge = img.parentElement && img.parentElement.querySelector('.badge-approx');
             if (badge) badge.hidden = !(p.imgUrl && p.imgApprox);
+            maybeCleanImage(p);
         }
 
         function repaintImages(p) {
@@ -1490,18 +1505,20 @@
 
         // رابط الشيت تعطّل (404): ننتقل للبحث بالباركود/الاسم. صورة البحث تعطّلت: نعرض الأيقونة.
         function imageFailed(p) {
+            p.imgClean = ''; p.cleanState = 'idle';
             if (p.imgState === 'sheet') { p.imgState = 'idle'; p.imgUrl = ''; repaintImages(p); requestImage(p, false); }
             else if (p.imgState === 'web') { p.imgState = 'none'; p.imgUrl = ''; repaintImages(p); }
         }
 
         // أيقونة القسم تأخذ أول صورة حقيقية تظهر لصنف من هذا القسم
         function onImageResolved(p) {
-            if (!p.imgUrl) return;
+            const shown = p.imgClean || p.imgUrl;
+            if (!shown) return;
             document.querySelectorAll('.chip img.ph').forEach(img => {
                 if (img.dataset.group !== p.group) return;
                 img.classList.remove('ph');
                 img.onerror = () => { img.onerror = null; img.classList.add('ph'); img.src = PLACEHOLDER; };
-                img.src = p.imgUrl;
+                img.src = shown;
             });
         }
 
@@ -1509,7 +1526,13 @@
         function bindProductImage(img, p, opts) {
             opts = opts || {};
             img.dataset.pkey = p.key;
-            img.onerror = () => { if (img.getAttribute('src') !== PLACEHOLDER) imageFailed(p); };
+            img.onerror = () => {
+                const cur = img.getAttribute('src');
+                if (cur === PLACEHOLDER) return;
+                // النسخة المعالَجة تعطّلت لسبب ما: نرجع للصورة الأصلية
+                if (p.imgClean && cur === p.imgClean) { p.imgClean = ''; p.cleanState = 'skip'; repaintImages(p); return; }
+                imageFailed(p);
+            };
 
             if (p.imgState === 'idle') {
                 const cached = readImgCache(cacheKey(p));
@@ -1522,6 +1545,146 @@
                 if (opts.now || !imgObserver) requestImage(p, !!opts.urgent);
                 else imgObserver.observe(img);
             }
+        }
+
+
+        // ===== خلفية بيضاء ووضوح =====
+        // نحمّل الصورة داخل المتصفح (تعمل فقط مع المواقع التي تسمح بقراءة الصور CORS مثل Open Food Facts)،
+        // فإذا كانت خلفيتها موحّدة وفاتحة (رمادي/أبيض مائل) نحوّلها لأبيض صافٍ ونقصّ الفراغ حول الصنف ونوسّطه ليظهر أكبر.
+        // إذا كانت الخلفية ملوّنة أو مزدحمة أو الموقع لا يسمح، تبقى الصورة الأصلية كما هي (مع مزج CSS يبيّض الرمادي الفاتح).
+        const CLEAN_CONCURRENCY = 2;
+        const CLEAN_MAX_SIDE = 480;
+        const CLEAN_BG_MIN_LUMA = 200;     // الخلفية يجب أن تكون فاتحة
+        const CLEAN_BORDER_RATIO = 0.85;   // نسبة حدود الصورة المتجانسة اللازمة للاعتبار أن الخلفية موحّدة
+        const CLEAN_TOLERANCE = 32;        // أقصى فرق لوني (RGB) عن لون الخلفية ليُعتبر خلفية
+        let cleanActive = 0;
+        const cleanWait = [];
+        const cleanHostFails = new Map();
+
+        async function cleanImage(url) {
+            const res = await fetch(url, { mode: 'cors' });
+            if (!res.ok) throw new Error('http ' + res.status);
+            const objUrl = URL.createObjectURL(await res.blob());
+            try {
+                const im = new Image();
+                im.src = objUrl;
+                await im.decode();
+                let w = im.naturalWidth, h = im.naturalHeight;
+                if (!w || !h) return null;
+                const k = Math.min(1, CLEAN_MAX_SIDE / Math.max(w, h));   // لا نكبّر الصور الصغيرة
+                w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+
+                const c = document.createElement('canvas');
+                c.width = w; c.height = h;
+                const ctx = c.getContext('2d', { willReadFrequently: true });
+                ctx.fillStyle = '#fff';                 // الشفافية تصير بيضاء
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(im, 0, 0, w, h);
+                const id = ctx.getImageData(0, 0, w, h);
+                const d = id.data;
+
+                // لون الخلفية = وسيط ألوان حدود الصورة
+                const border = [];
+                for (let x = 0; x < w; x++) for (const y of [0, 1, h - 2, h - 1]) if (y >= 0 && y < h) border.push((y * w + x) * 4);
+                for (let y = 0; y < h; y++) for (const x of [0, 1, w - 2, w - 1]) if (x >= 0 && x < w) border.push((y * w + x) * 4);
+                const med = ch => { const a = Float32Array.from(border, i => d[i + ch]).sort(); return a[a.length >> 1]; };
+                const br = med(0), bg = med(1), bb = med(2);
+                if (0.299 * br + 0.587 * bg + 0.114 * bb < CLEAN_BG_MIN_LUMA) return null;   // خلفية غامقة/ملوّنة
+
+                const dist2 = i => { const dr = d[i] - br, dg = d[i + 1] - bg, db = d[i + 2] - bb; return dr * dr + dg * dg + db * db; };
+                const tol2 = CLEAN_TOLERANCE * CLEAN_TOLERANCE;
+                let uniform = 0;
+                for (const i of border) if (dist2(i) <= tol2 * 1.5) uniform++;
+                if (uniform / border.length < CLEAN_BORDER_RATIO) return null;                  // خلفية مزدحمة
+
+                // تعبئة فيضية من الحدود: كل ما يتصل بالحافة ويشبه لون الخلفية يصير أبيض
+                const visited = new Uint8Array(w * h);
+                const stack = new Int32Array(w * h);
+                let sp = 0, count = 0;
+                const seed = i => { const p = i >> 2; if (!visited[p] && dist2(i) <= tol2) { visited[p] = 1; stack[sp++] = p; } };
+                for (const i of border) seed(i);
+                while (sp) {
+                    const p = stack[--sp];
+                    count++;
+                    const x = p % w, y = (p / w) | 0;
+                    if (x > 0) seed((p - 1) * 4);
+                    if (x < w - 1) seed((p + 1) * 4);
+                    if (y > 0) seed((p - w) * 4);
+                    if (y < h - 1) seed((p + w) * 4);
+                }
+                if (count / (w * h) < 0.03) return null;   // الخلفية المتصلة صغيرة جداً: لا فائدة
+
+                // نصف قطر الحواف: الأطراف نصف الشفافة بين الصنف والخلفية تُمزج مع الأبيض لتختفي الهالة الرمادية
+                const soft = Math.sqrt(tol2) * 2;
+                let minX = w, minY = h, maxX = -1, maxY = -1;
+                for (let p = 0; p < w * h; p++) {
+                    const i = p * 4;
+                    if (visited[p]) { d[i] = d[i + 1] = d[i + 2] = 255; continue; }
+                    const x = p % w, y = (p / w) | 0;
+                    const nearBg = (x > 0 && visited[p - 1]) || (x < w - 1 && visited[p + 1]) || (y > 0 && visited[p - w]) || (y < h - 1 && visited[p + w]);
+                    if (nearBg) {
+                        const dist = Math.sqrt(dist2(i));
+                        if (dist < soft) {
+                            const t = Math.min(1, Math.max(0, (dist - CLEAN_TOLERANCE) / (soft - CLEAN_TOLERANCE)));
+                            d[i] = 255 * (1 - t) + d[i] * t; d[i + 1] = 255 * (1 - t) + d[i + 1] * t; d[i + 2] = 255 * (1 - t) + d[i + 2] * t;
+                        }
+                    }
+                    if (d[i] < 240 || d[i + 1] < 240 || d[i + 2] < 240) {
+                        if (x < minX) minX = x; if (x > maxX) maxX = x;
+                        if (y < minY) minY = y; if (y > maxY) maxY = y;
+                    }
+                }
+                if (maxX < 0) return null;
+                ctx.putImageData(id, 0, 0);
+
+                // نقصّ الفراغ ونضع الصنف في مربع أبيض بهامش صغير
+                const bw = maxX - minX + 1, bh = maxY - minY + 1;
+                const side = Math.max(bw, bh);
+                const S = Math.ceil(side * 1.14);
+                const out = document.createElement('canvas');
+                out.width = S; out.height = S;
+                const octx = out.getContext('2d');
+                octx.fillStyle = '#fff';
+                octx.fillRect(0, 0, S, S);
+                octx.drawImage(c, minX, minY, bw, bh, Math.round((S - bw) / 2), Math.round((S - bh) / 2), bw, bh);
+                const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', 0.93));
+                return blob ? URL.createObjectURL(blob) : null;
+            } finally {
+                URL.revokeObjectURL(objUrl);
+            }
+        }
+
+        function pumpCleanQueue() {
+            while (cleanActive < CLEAN_CONCURRENCY && cleanWait.length) {
+                const job = cleanWait.shift();
+                cleanActive++;
+                job().catch(() => {}).finally(() => { cleanActive--; pumpCleanQueue(); });
+            }
+        }
+
+        function maybeCleanImage(p) {
+            if (!p.imgUrl || p.imgClean || p.cleanState !== 'idle' || p.imgState === 'loading') return;
+            let host = '';
+            try { host = new URL(p.imgUrl).host; } catch { p.cleanState = 'skip'; return; }
+            if ((cleanHostFails.get(host) || 0) >= 2) { p.cleanState = 'skip'; return; }   // الموقع لا يسمح بقراءة الصور
+
+            p.cleanState = 'busy';
+            const srcUrl = p.imgUrl;
+            cleanWait.push(async () => {
+                if (p.imgUrl !== srcUrl) { p.cleanState = 'idle'; repaintImages(p); return; }   // تغيّرت الصورة أثناء الانتظار
+                try {
+                    const out = await cleanImage(srcUrl);
+                    if (p.imgUrl !== srcUrl) { p.cleanState = 'idle'; if (out) URL.revokeObjectURL(out); }
+                    else if (out) { p.imgClean = out; p.cleanState = 'done'; }
+                    else p.cleanState = 'skip';   // خلفية ملوّنة أو مزدحمة: نترك الأصل
+                } catch {
+                    cleanHostFails.set(host, (cleanHostFails.get(host) || 0) + 1);
+                    p.cleanState = 'skip';
+                }
+                repaintImages(p);
+                onImageResolved(p);
+            });
+            pumpCleanQueue();
         }
 
         function setupImageObserver() {
