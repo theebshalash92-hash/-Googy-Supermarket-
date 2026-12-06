@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#202020">
 <title>Price Shaker</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap">
 <style>
 /* Layout: phone-first. One big scan button, manual search under it, one big price card, product list below. */
@@ -128,6 +129,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
   var STORE_API_URL = "https://script.google.com/macros/s/AKfycbykPWNaYfwteuWlPeRKLK2JQEdYUeMrYp3I7OrFXAQwuTF5SFcl_Rc6ThG3dZLVIchG9Q/exec";
 
   var products = [];
+  var apiOk = false;
   var selected = null;
 
   function $(id) { return document.getElementById(id); }
@@ -185,6 +187,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
           if (!/^https:\/\//i.test(im)) im = "";
           list.push({ b: b, n: n, s: "", c: it.group ? String(it.group).trim() : "", p: p, o: 0, i: im });
         });
+        apiOk = list.length > 0;
         return list;
       })
       .catch(function () { return []; });
@@ -346,17 +349,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     box.hidden = false;
     box.innerHTML = m.length ? m.map(function (p) {
       return '<button type="button" class="item" data-b="' + esc(p.b) + '"><div class="t">' + esc(p.n) + '</div><div class="p">' + fmt(p.p) + '</div></button>';
-    }).join("") : '<p class="hint">لا توجد نتائج.</p>';
+    }).join("") : '<p class="hint">' + (loaded ? "لا توجد نتائج." : "جاري تحميل الأسعار...") + '</p>';
   }
 
   $("searchForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var q = $("q").value.trim(); if (!q) return;
     clearSugg();
-    var exact = findByCode(q);
-    if (exact) { showProduct(exact); return; }
-    var m = matches(q);
-    if (m.length) showProduct(m[0]); else showNotFound(q);
+    lookup(q);
   });
   $("q").addEventListener("input", renderSugg);
   $("sugg").addEventListener("click", function (e) {
@@ -365,6 +365,20 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     $("q").value = ""; clearSugg();
     if (p) showProduct(p);
   });
+
+  /* ---------- lookup (waits for the price list if it is still loading) ---------- */
+  var loaded = false, pendingQ = null;
+  function lookup(q) {
+    if (!loaded) {
+      pendingQ = q;
+      $("result").innerHTML = '<div class="card empty"><div>جاري تحميل الأسعار... يظهر السعر فور الانتهاء.</div></div>';
+      return;
+    }
+    var exact = findByCode(q);
+    if (exact) { showProduct(exact); return; }
+    var m = matches(q);
+    if (m.length) showProduct(m[0]); else showNotFound(q);
+  }
 
   /* ---------- camera scanner ---------- */
   var video = $("video"), stream = null, scanning = false, timer = 0, zreader = null, handled = false;
@@ -382,28 +396,34 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
     if (handled) return; handled = true;
     if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
     stopScan();
-    var p = findByCode(code);
-    if (p) showProduct(p); else showNotFound(code);
+    lookup(code);
   }
+  var zxP = null;
   function loadZX() {
-    return new Promise(function (res, rej) {
-      if (window.ZXing) return res();
-      var s = document.createElement("script");
-      s.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
-      s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    if (window.ZXing) return Promise.resolve();
+    if (zxP) return zxP;
+    zxP = new Promise(function (res, rej) {
+      var sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+      sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
     });
+    zxP.catch(function () { zxP = null; });
+    return zxP;
   }
+  var VCON = { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
   function startZX() {
     return loadZX().then(function () {
       var hints = new Map();
       hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128]);
-      zreader = new ZXing.BrowserMultiFormatReader(hints);
-      zreader.decodeFromVideoDevice(null, "video", function (r) { if (r) onCode(r.getText()); });
+      zreader = new ZXing.BrowserMultiFormatReader(hints, 100);
+      var cb = function (r) { if (r) onCode(r.getText()); };
+      if (typeof zreader.decodeFromConstraints === "function") return zreader.decodeFromConstraints(VCON, "video", cb);
+      zreader.decodeFromVideoDevice(null, "video", cb);
     });
   }
   function startNative() {
     var det = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] });
-    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (s) {
+    return navigator.mediaDevices.getUserMedia(VCON).then(function (s) {
       stream = s; video.srcObject = s; return video.play();
     }).then(function () {
       scanning = true;
@@ -441,13 +461,40 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
   document.addEventListener("visibilitychange", function () { if (document.hidden && !$("scanner").hidden) stopScan(); });
 
   /* ---------- start ---------- */
-  $("status").textContent = "جاري تحميل الأسعار...";
-  loadProducts().then(function (list) {
-    products = list;
-    if (!products.length) { $("status").textContent = "تعذّر تحميل قائمة الأسعار. حاول لاحقاً."; return; }
-    $("status").textContent = "عدد المنتجات: " + products.length;
+  var CACHE_P = "pc-products-v1";
+  function readProducts() {
+    try { var d = JSON.parse(localStorage.getItem(CACHE_P)); if (d && Array.isArray(d.l) && d.l.length) return d.l; } catch (e) {}
+    return [];
+  }
+  function saveProducts(l) { try { localStorage.setItem(CACHE_P, JSON.stringify({ t: Date.now(), l: l })); } catch (e) {} }
+
+  // الجوال اللي زار الصفحة قبل: الأسعار المحفوظة تظهر فوراً، والتحديث يجري بالخلفية
+  var cached = readProducts();
+  if (cached.length) {
+    products = cached; loaded = true;
+    $("status").textContent = "عدد المنتجات: " + products.length + " · جاري تحديث الأسعار...";
     showEmpty();
+  } else {
+    $("status").textContent = "جاري تحميل الأسعار...";
+  }
+  // مع وجود نسخة محفوظة نحدّث من الشيت فقط، حتى لا تحل بيانات الاحتياط التجريبية محل الأسعار الحقيقية
+  (cached.length && STORE_API_URL ? loadFromApi() : loadProducts()).then(function (list) {
+    if (list.length) {
+      products = list; loaded = true;
+      if (apiOk) saveProducts(list);
+      $("status").textContent = "عدد المنتجات: " + products.length;
+      if (!cached.length && !pendingQ) showEmpty();
+    } else if (!loaded) {
+      $("status").textContent = "تعذّر تحميل قائمة الأسعار. حاول لاحقاً.";
+      if (pendingQ) { pendingQ = null; $("result").innerHTML = '<div class="card empty"><div><b>تعذّر تحميل الأسعار</b><br>تأكد من الإنترنت وحاول مرة ثانية.</div></div>'; }
+    } else {
+      $("status").textContent = "عدد المنتجات: " + products.length;
+    }
+    if (pendingQ && loaded) { var q = pendingQ; pendingQ = null; lookup(q); }
   });
+
+  // الجوالات بدون قارئ باركود مدمج (مثل الأيفون) تحتاج مكتبة القراءة: حمّلها مسبقاً حتى تفتح الكاميرا بسرعة
+  if (!("BarcodeDetector" in window)) setTimeout(function () { loadZX().catch(function () {}); }, 300);
 })();
 </script>
 </body>
