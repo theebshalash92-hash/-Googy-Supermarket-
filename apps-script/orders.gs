@@ -42,7 +42,10 @@ function doPost(e) {
     const order = JSON.parse(e.postData.contents);
 
     // رسائل الحسابات تحمل action؛ الطلبات القديمة لا تحمله
-    if (order && typeof order.action === 'string') return json_(handleAuth_(order));
+    if (order && typeof order.action === 'string') {
+      if (order.action.indexOf('pos_') === 0) return json_(handlePos_(order));   // نقطة البيع
+      return json_(handleAuth_(order));
+    }
 
     const problem = validate_(order);
     if (problem) return json_({ ok: false, error: problem });
@@ -248,4 +251,174 @@ function registerFail_(phone) {
 
 function clearFails_(phone) {
   CacheService.getScriptCache().remove('fail:' + phone);
+}
+
+// ===================== نقطة البيع (pos.html) =====================
+// ورقة "مبيعات": صف لكل صنف في الفاتورة. ورقة "حركات المخزون": صف لكل جرد/استلام.
+// المتبقي لا يُخزَّن هنا، بل تحسبه الصفحة = مجموع الحركات − المبيع بعد أول حركة لكل صنف.
+// الحماية: لا يعمل أي طلب بدون رمز المزامنة المحفوظ في Script properties باسم POS_PIN
+// (Project Settings → Script properties → Add script property). بدونه يرفض السكربت كل طلبات نقطة البيع.
+
+const POS_SALES_SHEET = 'مبيعات';
+const POS_MOVES_SHEET = 'حركات المخزون';
+const POS_SALES_HEADERS = ['رقم الفاتورة', 'التاريخ', 'الوقت (ms)', 'الفرع', 'الكاشير', 'القناة', 'الباركود', 'مفتاح الصنف', 'الصنف', 'الكمية', 'السعر', 'قيمة السطر', 'إجمالي الفاتورة', 'المستلم', 'الباقي'];
+const POS_SALES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 8, 9];
+const POS_MOVES_HEADERS = ['رقم الحركة', 'التاريخ', 'الوقت (ms)', 'مفتاح الصنف', 'الباركود', 'الصنف', 'النوع', 'التغيير', 'الرصيد بعدها', 'بواسطة'];
+const POS_MOVES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 10];
+const POS_CHANNELS = ['كاش', 'كريم', 'طلبات', 'أشيائي'];
+const POS_MOVE_TYPES = ['استلام', 'جرد'];
+const POS_MAX_FAILS = 10;
+
+function handlePos_(req) {
+  const pin = PropertiesService.getScriptProperties().getProperty('POS_PIN');
+  if (!pin) return { ok: false, error: 'pin_not_set' };
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('posfail') || 0);
+  if (fails >= POS_MAX_FAILS) return { ok: false, error: 'locked' };
+  if (String(req.pin || '') !== pin) {
+    cache.put('posfail', String(fails + 1), LOCK_SECONDS);
+    return { ok: false, error: 'bad_pin' };
+  }
+  cache.remove('posfail');
+  switch (req.action) {
+    case 'pos_push': return posPush_(req);
+    case 'pos_pull': return posPull_();
+    default: return { ok: false, error: 'bad_action' };
+  }
+}
+
+function posPush_(req) {
+  const sales = Array.isArray(req.sales) ? req.sales : [];
+  const moves = Array.isArray(req.moves) ? req.moves : [];
+  if (sales.length > 60 || moves.length > 300) return { ok: false, error: 'too_many' };
+  const saved = [], rejected = [];
+
+  if (sales.length) {
+    const sheet = getPosSheet_(POS_SALES_SHEET, POS_SALES_HEADERS);
+    const have = idSet_(sheet);
+    const rows = [];
+    sales.forEach(function (s) {
+      const id = s && typeof s.id === 'string' ? s.id : '';
+      if (id && have[id]) { saved.push(id); return; }            // وصلت سابقاً (تكرار)
+      if (validatePosSale_(s)) { rejected.push(id); return; }
+      have[id] = true; saved.push(id);
+      const date = posDate_(s.at);
+      s.items.forEach(function (i) {
+        rows.push([id, date, Number(s.at), s.branch, s.cashier || '', s.channel, i.b || '', i.k || '', i.n,
+          Number(i.q), Number(i.p), Math.round(Number(i.q) * Number(i.p) * 1000) / 1000,
+          Number(s.total), Number(s.recv) || 0, Number(s.change) || 0].map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
+      });
+    });
+    writeRows_(sheet, rows, POS_SALES_TEXT_COLS);
+  }
+
+  if (moves.length) {
+    const sheet = getPosSheet_(POS_MOVES_SHEET, POS_MOVES_HEADERS);
+    const have = idSet_(sheet);
+    const rows = [];
+    moves.forEach(function (m) {
+      const id = m && typeof m.id === 'string' ? m.id : '';
+      if (id && have[id]) { saved.push(id); return; }
+      if (validatePosMove_(m)) { rejected.push(id); return; }
+      have[id] = true; saved.push(id);
+      rows.push([id, posDate_(m.at), Number(m.at), m.k, m.b || '', m.n, m.t, Number(m.q), Number(m.to), m.by || '']
+        .map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
+    });
+    writeRows_(sheet, rows, POS_MOVES_TEXT_COLS);
+  }
+  return { ok: true, saved: saved, rejected: rejected };
+}
+
+function posPull_() {
+  const out = { ok: true, sales: [], moves: [] };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  const sh = ss.getSheetByName(POS_SALES_SHEET);
+  if (sh && sh.getLastRow() > 1) {
+    const byId = {};
+    sh.getRange(2, 1, sh.getLastRow() - 1, POS_SALES_HEADERS.length).getValues().forEach(function (r) {
+      const id = String(r[0]);
+      let s = byId[id];
+      if (!s) {
+        s = byId[id] = { id: id, at: Number(r[2]), branch: String(r[3]), cashier: String(r[4]), channel: String(r[5]), items: [],
+          total: Number(r[12]), recv: Number(r[13]), change: Number(r[14]) };
+        out.sales.push(s);
+      }
+      s.items.push({ b: String(r[6]), k: String(r[7]), n: String(r[8]), q: Number(r[9]), p: Number(r[10]) });
+    });
+  }
+
+  const mh = ss.getSheetByName(POS_MOVES_SHEET);
+  if (mh && mh.getLastRow() > 1) {
+    mh.getRange(2, 1, mh.getLastRow() - 1, POS_MOVES_HEADERS.length).getValues().forEach(function (r) {
+      out.moves.push({ id: String(r[0]), at: Number(r[2]), k: String(r[3]), b: String(r[4]), n: String(r[5]), t: String(r[6]),
+        q: Number(r[7]), to: Number(r[8]), by: String(r[9]) });
+    });
+  }
+  return out;
+}
+
+function validatePosSale_(s) {
+  if (!s || typeof s !== 'object') return 'bad sale';
+  if (typeof s.id !== 'string' || !/^S\d{8}(-[A-Z0-9]{2,4})?-\d{4}$/.test(s.id)) return 'bad id';
+  if (!posTime_(s.at)) return 'bad time';
+  if (ALLOWED_BRANCHES.indexOf(s.branch) === -1) return 'bad branch';
+  if (POS_CHANNELS.indexOf(s.channel) === -1) return 'bad channel';
+  if (!Array.isArray(s.items) || s.items.length < 1 || s.items.length > 200) return 'bad items';
+  for (const i of s.items) {
+    if (!i || typeof i.n !== 'string' || !i.n || i.n.length > 300) return 'bad item';
+    if (typeof i.q !== 'number' || !isFinite(i.q) || i.q <= 0 || i.q > 100000) return 'bad qty';
+    if (typeof i.p !== 'number' || !isFinite(i.p) || i.p < 0 || i.p > 100000) return 'bad price';
+  }
+  if (typeof s.total !== 'number' || !isFinite(s.total) || s.total < 0 || s.total > 10000000) return 'bad total';
+  return null;
+}
+
+function validatePosMove_(m) {
+  if (!m || typeof m !== 'object') return 'bad move';
+  if (typeof m.id !== 'string' || !/^M\d{10,14}-[A-Z0-9]{2,4}-[A-Z0-9]{2,8}$/.test(m.id)) return 'bad id';
+  if (!posTime_(m.at)) return 'bad time';
+  if (typeof m.k !== 'string' || !m.k || m.k.length > 300) return 'bad key';
+  if (typeof m.n !== 'string' || !m.n || m.n.length > 300) return 'bad name';
+  if (POS_MOVE_TYPES.indexOf(m.t) === -1) return 'bad type';
+  if (typeof m.q !== 'number' || !isFinite(m.q) || Math.abs(m.q) > 10000000) return 'bad qty';
+  if (typeof m.to !== 'number' || !isFinite(m.to) || Math.abs(m.to) > 10000000) return 'bad balance';
+  return null;
+}
+
+function posTime_(t) {
+  return typeof t === 'number' && isFinite(t) && t > 1e12 && t < Date.now() + 24 * 3600 * 1000;
+}
+
+function posDate_(ms) {
+  return Utilities.formatDate(new Date(Number(ms)), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+}
+
+function getPosSheet_(name, headers) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.setRightToLeft(true);
+  }
+  return sheet;
+}
+
+// أرقام الفواتير/الحركات الموجودة (العمود الأول) لمنع التكرار
+function idSet_(sheet) {
+  const set = {};
+  const last = sheet.getLastRow();
+  if (last > 1) sheet.getRange(2, 1, last - 1, 1).getValues().forEach(function (r) { set[String(r[0])] = true; });
+  return set;
+}
+
+// أعمدة النص بتنسيق "نص" فلا تُنفَّذ معادلة مكتوبة في اسم صنف، أما الأرقام فتبقى أرقاماً قابلة للجمع
+function writeRows_(sheet, rows, textCols) {
+  if (!rows.length) return;
+  const start = sheet.getLastRow() + 1;
+  textCols.forEach(function (c) { sheet.getRange(start, c, rows.length, 1).setNumberFormat('@'); });
+  sheet.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
 }

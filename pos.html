@@ -128,6 +128,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   <button class="tbtn" id="btnStock">المخزون</button>
   <button class="tbtn" id="btnReport">التقارير</button>
   <button class="tbtn" id="btnReload" title="تحديث قائمة المواد">تحديث المواد</button>
+  <button class="tbtn" id="btnSync" title="المزامنة مع جوجل شيت">المزامنة: …</button>
 </header>
 
 <main class="app">
@@ -262,6 +263,23 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   </div>
 </div>
 
+<!-- مزامنة -->
+<div class="modal" id="mSync" role="dialog" aria-modal="true" aria-label="المزامنة مع جوجل شيت">
+  <div class="box">
+    <h2>المزامنة مع جوجل شيت</h2>
+    <div class="sel" id="syStatus"></div>
+    <div class="sub-t">المبيعات وحركات المخزون تُرسل تلقائياً إلى ورقتي «مبيعات» و«حركات المخزون»، وتُسحب مبيعات الأجهزة الأخرى، فيتطابق المتبقي على كل الأجهزة.</div>
+    <label>رمز المزامنة (نفس POS_PIN في السكربت)
+      <input id="syPin" type="password" autocomplete="off" placeholder="يُحفظ على هذا الجهاز فقط">
+    </label>
+    <div class="row2">
+      <button class="btn ok" id="syGo">حفظ ومزامنة الآن</button>
+      <button class="btn danger" id="syOff">إلغاء الربط</button>
+    </div>
+    <button class="btn ghost" data-close="mSync">إغلاق</button>
+  </div>
+</div>
+
 <div id="receipt"></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -274,7 +292,9 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   var STORE_NAME = "سوبر ماركت جي جي";
   var CHANNELS = ["كاش", "كريم", "طلبات", "أشيائي"];
   var LOW_QTY = 5; // أقل أو يساوي هذا الرقم يُلوَّن بالأحمر في تقرير المتبقي
-  var K = { prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
+  // نفس سكربت الطلبات والحسابات (orders.gs) وفيه معالجات نقطة البيع
+  var ORDERS_API_URL = "https://script.google.com/macros/s/AKfycbzjqaVcKMqaDYvidpwRlpWD7NQFzfuYVGz1dVPcm682QJEDHRmygVfMxzs8CEjO3TQlJA/exec";
+  var K = { pin: "pos-pin-v1", dev: "pos-dev-v1", prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -511,13 +531,13 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var now = new Date(), day = dayKey(now.getTime()).replace(/-/g, "");
     var seq = load(K.seq, { d: "", n: 0 }); if (seq.d !== day) seq = { d: day, n: 0 }; seq.n++; save(K.seq, seq);
     var sale = {
-      id: "S" + day + "-" + String(seq.n).padStart(4, "0"), at: now.getTime(), branch: $("branch").value, cashier: load(K.cashier, ""),
+      id: "S" + day + "-" + devTag() + "-" + String(seq.n).padStart(4, "0"), at: now.getTime(), branch: $("branch").value, cashier: load(K.cashier, ""),
       channel: channel, items: cart.map(function (l) { return { k: l.key, b: l.b, n: l.n, p: l.price, q: l.qty }; }),
       total: t.tot, recv: cash ? recv : t.tot, change: cash ? Math.max(0, r3(recv - t.tot)) : 0
     };
     var s = load(K.sales, []); s.push(sale);
     if (!save(K.sales, s)) return;
-    closeM("mPay"); printReceipt(sale); resetSale();
+    closeM("mPay"); printReceipt(sale); resetSale(); scheduleSync();
     $("last").className = ""; $("last").innerHTML = '<div class="empty" style="padding:6px">تم البيع ' + esc(sale.id) + (sale.change ? " · الباقي " + money(sale.change) : "") + "</div>";
     toast("تم البيع " + sale.id + (sale.change ? " · الباقي " + money(sale.change) : ""));
   });
@@ -546,7 +566,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   $("stTabs").addEventListener("click", function (e) { var t = e.target.getAttribute("data-t"); if (!t) return;
     document.querySelectorAll("#stTabs button").forEach(function (b) { b.classList.toggle("on", b === e.target); });
     $("stOne").style.display = t === "one" ? "grid" : "none"; $("stBulk").style.display = t === "bulk" ? "grid" : "none"; });
-  function addMove(mv) { var m = load(K.moves, []); m.push(mv); return save(K.moves, m); }
+  function addMove(mv) { var m = load(K.moves, []); mv.id = newMoveId(mv.at); m.push(mv); var ok = save(K.moves, m); if (ok) scheduleSync(); return ok; }
   $("stSave").addEventListener("click", function () {
     if (!stSel) return toast("اختر الصنف أولاً", true);
     var q = parseFloat($("stQty").value); if (isNaN(q)) return toast("أدخل الكمية", true);
@@ -567,8 +587,9 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     });
     if (!mv.length) return toast("لا توجد أسطر صالحة" + (bad ? " (" + bad + " مرفوضة)" : ""), true);
     if (!confirm("سيتم جرد " + mv.length + " صنف" + (bad ? "، وتجاهل " + bad + " سطر غير مطابق" : "") + ". متابعة؟")) return;
+    mv.forEach(function (x) { x.id = newMoveId(x.at); });
     var all = load(K.moves, []).concat(mv); if (!save(K.moves, all)) return;
-    $("stText").value = ""; renderStLog(); toast("تم جرد " + mv.length + " صنف");
+    $("stText").value = ""; renderStLog(); toast("تم جرد " + mv.length + " صنف"); scheduleSync();
   });
   function renderStLog() {
     var m = load(K.moves, []).slice(-20).reverse();
@@ -673,6 +694,108 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   });
   $("camClose").addEventListener("click", function () { stopCam(); $("q").focus(); });
 
+  /* ---------- المزامنة مع جوجل شيت ---------- */
+  // كل فاتورة/حركة تُحفظ محلياً أولاً ثم تُرسل (علامة sy=1 بعد تأكيد السكربت، 2 إن رُفضت). الانقطاع لا يوقف البيع، والمعلّق يُرسل لاحقاً.
+  function devTag() {
+    var d = load(K.dev, "");
+    if (!/^[A-Z0-9]{3}$/.test(d)) { d = (Math.random().toString(36).slice(2, 5) + "XXX").slice(0, 3).toUpperCase(); save(K.dev, d); }
+    return d;
+  }
+  function newMoveId(at) { return "M" + at + "-" + devTag() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "X"); }
+  function ensureMoveIds() {
+    var m = load(K.moves, []), ch = false;
+    m.forEach(function (x) { if (!x.id) { x.id = newMoveId(x.at); ch = true; } });
+    if (ch) save(K.moves, m);
+  }
+  function counts() {
+    var s = load(K.sales, []), m = load(K.moves, []), c = { pend: 0, rej: 0 };
+    s.concat(m).forEach(function (x) { if (!x.sy) c.pend++; else if (x.sy === 2) c.rej++; });
+    return c;
+  }
+  var syncing = false, syncBlocked = false, syncMsg = "", syncTimer = null, lastOk = "";
+  function setSync(msg) {
+    syncMsg = msg;
+    var c = counts(), pin = load(K.pin, "");
+    $("btnSync").textContent = "المزامنة: " + (pin ? msg : "غير مفعّلة");
+    $("syStatus").textContent = (pin ? msg : "غير مفعّلة") + " · معلّق: " + c.pend + (c.rej ? " · مرفوض: " + c.rej : "") + (lastOk ? " · آخر نجاح " + lastOk : "");
+    $("btnSync").style.background = (c.pend || c.rej || /^(⚠)/.test(msg)) && pin ? "#ffdd02" : "";
+    $("btnSync").style.color = (c.pend || c.rej || /^(⚠)/.test(msg)) && pin ? "#202020" : "";
+  }
+  function postApi(p) {
+    var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 30000);
+    return fetch(ORDERS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(p), signal: ctrl.signal })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: "network" }; })
+      .then(function (x) { clearTimeout(t); return x; });
+  }
+  function scheduleSync() { clearTimeout(syncTimer); setSync(syncMsg || "…"); syncTimer = setTimeout(function () { syncNow(false); }, 600); }
+  function markSent(ids, val) {
+    if (!ids.length) return;
+    var set = {}; ids.forEach(function (i) { set[i] = 1; });
+    [K.sales, K.moves].forEach(function (key) {
+      var a = load(key, []), ch = false;
+      a.forEach(function (x) { if (x.id && set[x.id] && !x.sy) { x.sy = val; ch = true; } });
+      if (ch) save(key, a);
+    });
+  }
+  function syncErr(e) {
+    var m = { bad_pin: "⚠ رمز المزامنة غير صحيح", pin_not_set: "⚠ لم يُضبط POS_PIN في السكربت", locked: "⚠ محاولات خاطئة كثيرة، انتظر 10 دقائق",
+      bad_phone: "⚠ السكربت قديم: انشر نسخة جديدة", bad_action: "⚠ السكربت قديم: انشر نسخة جديدة", too_many: "⚠ حجم الإرسال كبير", network: "غير متصل" };
+    var code = e && e.error || "network";
+    if (code === "bad_pin" || code === "pin_not_set" || code === "bad_phone" || code === "bad_action" || code === "locked") syncBlocked = true;
+    setSync(m[code] || "⚠ خطأ في المزامنة (" + code + ")");
+  }
+  function pushAll() {
+    var pin = load(K.pin, ""); ensureMoveIds();
+    var ps = load(K.sales, []).filter(function (x) { return !x.sy; }).slice(0, 40);
+    var pm = load(K.moves, []).filter(function (x) { return !x.sy; }).slice(0, 200);
+    if (!ps.length && !pm.length) return Promise.resolve();
+    return postApi({ action: "pos_push", pin: pin, sales: ps, moves: pm }).then(function (r) {
+      if (!r || !r.ok) throw r;
+      markSent(r.saved || [], 1); markSent(r.rejected || [], 2);
+      var left = counts().pend;
+      if (left && ((r.saved || []).length + (r.rejected || []).length)) return pushAll();
+    });
+  }
+  function pullAll() {
+    return postApi({ action: "pos_pull", pin: load(K.pin, "") }).then(function (r) {
+      if (!r || !r.ok) throw r;
+      var sales = load(K.sales, []), have = {};
+      sales.forEach(function (s) { have[s.id] = s; });
+      (r.sales || []).forEach(function (s) {
+        if (have[s.id]) { if (!have[s.id].sy) have[s.id].sy = 1; return; }
+        s.sy = 1; sales.push(s);
+      });
+      sales.sort(function (a, b) { return a.at - b.at; }); save(K.sales, sales);
+      var moves = load(K.moves, []), mh = {};
+      moves.forEach(function (m) { mh[m.id] = m; });
+      (r.moves || []).forEach(function (m) {
+        if (mh[m.id]) { if (!mh[m.id].sy) mh[m.id].sy = 1; return; }
+        m.sy = 1; moves.push(m);
+      });
+      moves.sort(function (a, b) { return a.at - b.at; }); save(K.moves, moves);
+    });
+  }
+  function syncNow(manual) {
+    if (!load(K.pin, "")) { setSync(""); return Promise.resolve(); }
+    if (syncing || (syncBlocked && !manual)) return Promise.resolve();
+    syncing = true; if (manual) syncBlocked = false; setSync("جارٍ المزامنة…");
+    return pushAll().then(pullAll).then(function () {
+      lastOk = new Date().toLocaleTimeString("ar"); setSync("تمت المزامنة ✓");
+      if ($("mStock").classList.contains("open")) renderStLog();
+      if ($("mRep").classList.contains("open")) { renderSales(); renderStock(); }
+    }).catch(syncErr).then(function () { syncing = false; setSync(syncMsg); });
+  }
+  $("btnSync").addEventListener("click", function () { $("syPin").value = ""; setSync(syncMsg || "…"); openM("mSync"); });
+  $("syGo").addEventListener("click", function () {
+    var v = $("syPin").value.trim(); if (v) save(K.pin, v);
+    if (!load(K.pin, "")) return toast("أدخل رمز المزامنة", true);
+    $("syPin").value = ""; syncNow(true);
+  });
+  $("syOff").addEventListener("click", function () { if (!confirm("إلغاء الربط على هذا الجهاز؟ تبقى البيانات المحلية كما هي.")) return; try { localStorage.removeItem(K.pin); } catch (e) {} syncBlocked = false; setSync(""); });
+  window.addEventListener("online", function () { syncNow(false); });
+  setInterval(function () { syncNow(false); }, 60000);
+
   /* ---------- إعدادات الجهاز ---------- */
   $("btnCashier").addEventListener("click", function () {
     var n = prompt("اسم الكاشير:", load(K.cashier, "")); if (n === null) return;
@@ -684,6 +807,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   var sb = load(K.branch, ""); if (sb) $("branch").value = sb;
   $("btnCashier").textContent = "الكاشير: " + (load(K.cashier, "") || "—");
   heldCount(); renderChannel(); renderCart(); loadProducts(false); $("q").focus();
+  setSync(""); setTimeout(function () { syncNow(false); }, 1200);
   window.addEventListener("beforeunload", function (e) { if (cart.length) { e.preventDefault(); e.returnValue = ""; } });
 })();
 </script>
