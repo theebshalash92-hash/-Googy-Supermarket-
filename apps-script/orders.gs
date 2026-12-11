@@ -25,6 +25,8 @@ const HEADERS = [
 
 // الفروع المسموحة (يجب أن تطابق أسماء الفروع في index.html تماماً)
 const ALLOWED_BRANCHES = ['الفرع الرئيسي - عبدون', 'فرع النخيل'];
+// فروع نقطة البيع (pos.html): الحدادة هو الفرع الحالي، وتبقى القديمة مسموحة لقبول مبيعات قديمة لم تُرسل بعد
+const POS_BRANCHES = ['فرع الحدادة', 'الفرع الرئيسي - عبدون', 'فرع النخيل'];
 const MAX_ITEMS = 100;
 
 // فتح الرابط من المتصفح يؤكد فقط أن السكربت شغال
@@ -362,7 +364,7 @@ function validatePosSale_(s) {
   if (!s || typeof s !== 'object') return 'bad sale';
   if (typeof s.id !== 'string' || !/^S\d{8}(-[A-Z0-9]{2,4})?-\d{4}$/.test(s.id)) return 'bad id';
   if (!posTime_(s.at)) return 'bad time';
-  if (ALLOWED_BRANCHES.indexOf(s.branch) === -1) return 'bad branch';
+  if (POS_BRANCHES.indexOf(s.branch) === -1) return 'bad branch';
   if (POS_CHANNELS.indexOf(s.channel) === -1) return 'bad channel';
   if (!Array.isArray(s.items) || s.items.length < 1 || s.items.length > 200) return 'bad items';
   for (const i of s.items) {

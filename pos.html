@@ -119,11 +119,8 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
 <header class="top">
   <h1>نقطة البيع · سوبر ماركت جي جي</h1>
   <span id="status">جارٍ تحميل المواد…</span>
-  <select id="branch" aria-label="الفرع">
-    <option>الفرع الرئيسي - عبدون</option>
-    <option>فرع النخيل</option>
-  </select>
-  <button class="tbtn" id="btnCashier">الكاشير: —</button>
+  <span class="tbtn" id="branchLbl">فرع الحدادة</span>
+  <span class="tbtn" id="userLbl">المستخدم: مصعب</span>
   <button class="tbtn" id="btnHeld">المعلّقة (0)</button>
   <button class="tbtn" id="btnStock">المخزون</button>
   <button class="tbtn" id="btnReport">التقارير</button>
@@ -290,6 +287,8 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   // نفس رابط شيت المواد المستخدم في المتجر وفاحص الأسعار
   var PRODUCTS_API = "https://script.google.com/macros/s/AKfycbykPWNaYfwteuWlPeRKLK2JQEdYUeMrYp3I7OrFXAQwuTF5SFcl_Rc6ThG3dZLVIchG9Q/exec";
   var STORE_NAME = "سوبر ماركت جي جي";
+  var BRANCH = "فرع الحدادة";   // فرع واحد ثابت
+  var USER = "مصعب";            // اسم المستخدم (الكاشير) ثابت
   var CHANNELS = ["كاش", "كريم", "طلبات", "أشيائي"];
   var LOW_QTY = 5; // أقل أو يساوي هذا الرقم يُلوَّن بالأحمر في تقرير المتبقي
   // نفس سكربت الطلبات والحسابات (orders.gs) وفيه معالجات نقطة البيع
@@ -531,7 +530,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var now = new Date(), day = dayKey(now.getTime()).replace(/-/g, "");
     var seq = load(K.seq, { d: "", n: 0 }); if (seq.d !== day) seq = { d: day, n: 0 }; seq.n++; save(K.seq, seq);
     var sale = {
-      id: "S" + day + "-" + devTag() + "-" + String(seq.n).padStart(4, "0"), at: now.getTime(), branch: $("branch").value, cashier: load(K.cashier, ""),
+      id: "S" + day + "-" + devTag() + "-" + String(seq.n).padStart(4, "0"), at: now.getTime(), branch: BRANCH, cashier: USER,
       channel: channel, items: cart.map(function (l) { return { k: l.key, b: l.b, n: l.n, p: l.price, q: l.qty }; }),
       total: t.tot, recv: cash ? recv : t.tot, change: cash ? Math.max(0, r3(recv - t.tot)) : 0
     };
@@ -573,11 +572,11 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var st = stockState(), k = keyOf(stSel), cur = k in st ? st[k] : 0, type = $("stType").value;
     if (type === "in" && q <= 0) return toast("كمية الاستلام يجب أن تكون أكبر من صفر", true);
     var delta = type === "in" ? q : r3(q - cur);
-    if (!addMove({ at: Date.now(), k: k, b: stSel.b, n: label(stSel), t: type === "in" ? "استلام" : "جرد", q: delta, to: r3(cur + delta), by: load(K.cashier, "") })) return;
+    if (!addMove({ at: Date.now(), k: k, b: stSel.b, n: label(stSel), t: type === "in" ? "استلام" : "جرد", q: delta, to: r3(cur + delta), by: USER })) return;
     toast("تم تسجيل الحركة: " + label(stSel)); stSel = null; $("stSel").style.display = "none"; $("stQty").value = ""; renderStLog(); $("stQ").focus();
   });
   $("stImport").addEventListener("click", function () {
-    var lines = $("stText").value.split(/\r?\n/), st = stockState(), mv = [], bad = 0, now = Date.now(), by = load(K.cashier, "");
+    var lines = $("stText").value.split(/\r?\n/), st = stockState(), mv = [], bad = 0, now = Date.now(), by = USER;
     lines.forEach(function (l) {
       if (!l.trim()) return;
       var f = l.split(/[,\t;]/), p = findByCode(f[0] || ""), q = parseFloat(String(f[1] || "").replace(",", "."));
@@ -797,15 +796,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   setInterval(function () { syncNow(false); }, 60000);
 
   /* ---------- إعدادات الجهاز ---------- */
-  $("btnCashier").addEventListener("click", function () {
-    var n = prompt("اسم الكاشير:", load(K.cashier, "")); if (n === null) return;
-    save(K.cashier, n.trim()); $("btnCashier").textContent = "الكاشير: " + (n.trim() || "—");
-  });
   $("btnReload").addEventListener("click", function () { loadProducts(true).then(function () { toast("تم تحديث المواد"); }); });
-  $("branch").addEventListener("change", function () { save(K.branch, $("branch").value); });
-
-  var sb = load(K.branch, ""); if (sb) $("branch").value = sb;
-  $("btnCashier").textContent = "الكاشير: " + (load(K.cashier, "") || "—");
   heldCount(); renderChannel(); renderCart(); loadProducts(false); $("q").focus();
   setSync(""); setTimeout(function () { syncNow(false); }, 1200);
   window.addEventListener("beforeunload", function (e) { if (cart.length) { e.preventDefault(); e.returnValue = ""; } });
