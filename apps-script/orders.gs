@@ -299,7 +299,7 @@ function posPush_(req) {
   const moves = Array.isArray(req.moves) ? req.moves : [];
   const shifts = Array.isArray(req.shifts) ? req.shifts : [];
   if (sales.length > 60 || moves.length > 300 || shifts.length > 30) return { ok: false, error: 'too_many' };
-  const saved = [], rejected = [];
+  const saved = [], rejected = [], reasons = {};
 
   if (sales.length) {
     const sheet = getPosSheet_(POS_SALES_SHEET, POS_SALES_HEADERS);
@@ -310,10 +310,10 @@ function posPush_(req) {
       const id = s && typeof s.id === 'string' ? s.id : '';
       if (id && (id in have)) {
         // نفس الرقم ونفس وقت البيع = وصلت سابقاً (تكرار آمن). رقم مأخوذ بوقت مختلف = تعارض فلا نخسر أي فاتورة بصمت
-        if (have[id] === Number(s.at)) saved.push(id); else rejected.push(id);
+        if (have[id] === Number(s.at)) saved.push(id); else { rejected.push(id); reasons[id] = 'conflict'; }
         return;
       }
-      if (validatePosSale_(s)) { rejected.push(id); return; }
+      const pr = validatePosSale_(s); if (pr) { rejected.push(id); reasons[id] = pr; return; }
       have[id] = Number(s.at); saved.push(id);
       const date = posDate_(s.at);
       s.items.forEach(function (i) {
@@ -332,7 +332,7 @@ function posPush_(req) {
     moves.forEach(function (m) {
       const id = m && typeof m.id === 'string' ? m.id : '';
       if (id && (id in have)) { saved.push(id); return; }
-      if (validatePosMove_(m)) { rejected.push(id); return; }
+      const pr = validatePosMove_(m); if (pr) { rejected.push(id); reasons[id] = pr; return; }
       have[id] = Number(m.at); saved.push(id);
       rows.push([id, posDate_(m.at), Number(m.at), m.k, m.b || '', m.n, m.t, Number(m.q), Number(m.to), m.by || '']
         .map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
@@ -347,7 +347,7 @@ function posPush_(req) {
     const add = [];
     shifts.forEach(function (x) {
       const id = x && typeof x.id === 'string' ? x.id : '';
-      if (validatePosShift_(x)) { rejected.push(id); return; }
+      const pr = validatePosShift_(x); if (pr) { rejected.push(id); reasons[id] = pr; return; }
       if (id in rowOf) {
         if (!closedOf[id]) {                                      // الشفت المفتوح يُحدَّث، والمغلق يبقى كما حُفظ
           const row = posShiftRow_(x);
@@ -362,7 +362,7 @@ function posPush_(req) {
     });
     writeRows_(sh, add, POS_SHIFTS_TEXT_COLS);
   }
-  return { ok: true, saved: saved, rejected: rejected };
+  return { ok: true, saved: saved, rejected: rejected, reasons: reasons };
 }
 
 function posPull_() {

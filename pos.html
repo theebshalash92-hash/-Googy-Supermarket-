@@ -311,6 +311,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     <h2>المزامنة مع جوجل شيت</h2>
     <div class="sel" id="syStatus"></div>
     <div class="sub-t">المبيعات وحركات المخزون تُرسل تلقائياً إلى ورقتي «مبيعات» و«حركات المخزون»، وتُسحب مبيعات الأجهزة الأخرى، فيتطابق المتبقي على كل الأجهزة.</div>
+    <div id="syRej" style="display:none"></div>
     <label>رمز المزامنة (نفس POS_PIN في السكربت)
       <input id="syPin" type="password" autocomplete="off" placeholder="يُحفظ على هذا الجهاز فقط">
     </label>
@@ -915,9 +916,30 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var c = counts(), pin = load(K.pin, "");
     $("btnSync").textContent = "المزامنة: " + (pin ? msg : "غير مفعّلة");
     $("syStatus").textContent = (pin ? msg : "غير مفعّلة") + " · معلّق: " + c.pend + (c.rej ? " · مرفوض: " + c.rej : "") + (lastOk ? " · آخر نجاح " + lastOk : "");
+    renderRejected();
     $("btnSync").style.background = (c.pend || c.rej || /^(⚠)/.test(msg)) && pin ? "#ffdd02" : "";
     $("btnSync").style.color = (c.pend || c.rej || /^(⚠)/.test(msg)) && pin ? "#202020" : "";
   }
+  var REASONS = { conflict: "رقم الفاتورة مكرر بوقت مختلف", "bad branch": "اسم الفرع غير مسموح في السكربت", "bad channel": "طريقة الدفع غير مسموحة", "bad id": "رقم غير صالح",
+    "bad time": "وقت غير صالح", "bad items": "أصناف غير صالحة", "bad qty": "كمية غير صالحة", "bad price": "سعر غير صالح", "bad total": "إجمالي غير صالح", "bad shift": "رقم الشيفت غير صالح", unknown: "السبب غير معروف (حدّث السكربت وأعد المحاولة)" };
+  function rejectedList() {
+    var out = [];
+    [["فاتورة", K.sales], ["حركة مخزون", K.moves], ["شيفت", K.shifts]].forEach(function (p) { load(p[1], []).forEach(function (x) { if (x.sy === 2) out.push({ t: p[0], x: x }); }); });
+    return out;
+  }
+  function renderRejected() {
+    var l = rejectedList(), el = $("syRej"); if (!el) return;
+    if (!l.length) { el.style.display = "none"; el.innerHTML = ""; return; }
+    el.style.display = "";
+    el.innerHTML = "<div class='sub-t'>سجلات مرفوضة (لا تُحذف من هذا الجهاز):</div><table><tr><th>النوع</th><th>الرقم</th><th>الوقت</th><th>السبب</th></tr>" +
+      l.map(function (r) { return "<tr><td>" + esc(r.t) + "</td><td>" + esc(r.x.id) + "</td><td>" + esc(dtm(r.x.at || r.x.openedAt)) + "</td><td>" + esc(REASONS[r.x.err] || r.x.err || REASONS.unknown) + "</td></tr>"; }).join("") +
+      "</table><button class='btn ghost' id='syRetry'>إعادة المحاولة</button>";
+  }
+  $("syRej").addEventListener("click", function (e) {
+    if (e.target.id !== "syRetry") return;
+    [K.sales, K.moves, K.shifts].forEach(function (key) { var a = load(key, []), ch = false; a.forEach(function (x) { if (x.sy === 2) { delete x.sy; delete x.err; ch = true; } }); if (ch) save(key, a); });
+    syncBlocked = false; syncNow(true);
+  });
   function postApi(p) {
     var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, 30000);
     return fetch(ORDERS_API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(p), signal: ctrl.signal })
@@ -926,12 +948,12 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
       .then(function (x) { clearTimeout(t); return x; });
   }
   function scheduleSync() { clearTimeout(syncTimer); setSync(syncMsg || "…"); syncTimer = setTimeout(function () { syncNow(false); }, 600); }
-  function markSent(ids, val) {
+  function markSent(ids, val, reasons) {
     if (!ids.length) return;
     var set = {}; ids.forEach(function (i) { set[i] = 1; });
     [K.sales, K.moves, K.shifts].forEach(function (key) {
       var a = load(key, []), ch = false;
-      a.forEach(function (x) { if (x.id && set[x.id] && !x.sy) { x.sy = val; ch = true; } });
+      a.forEach(function (x) { if (x.id && set[x.id] && !x.sy) { x.sy = val; if (val === 2) x.err = (reasons && reasons[x.id]) || "unknown"; ch = true; } });
       if (ch) save(key, a);
     });
   }
@@ -950,7 +972,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     if (!ps.length && !pm.length && !pshf.length) return Promise.resolve();
     return postApi({ action: "pos_push", pin: pin, sales: ps, moves: pm, shifts: pshf }).then(function (r) {
       if (!r || !r.ok) throw r;
-      markSent(r.saved || [], 1); markSent(r.rejected || [], 2);
+      markSent(r.saved || [], 1); markSent(r.rejected || [], 2, r.reasons);
       var left = counts().pend;
       if (left && ((r.saved || []).length + (r.rejected || []).length)) return pushAll();
     });
