@@ -263,8 +263,13 @@ function clearFails_(phone) {
 
 const POS_SALES_SHEET = 'مبيعات';
 const POS_MOVES_SHEET = 'حركات المخزون';
-const POS_SALES_HEADERS = ['رقم الفاتورة', 'التاريخ', 'الوقت (ms)', 'الفرع', 'الكاشير', 'القناة', 'الباركود', 'مفتاح الصنف', 'الصنف', 'الكمية', 'السعر', 'قيمة السطر', 'إجمالي الفاتورة', 'المستلم', 'الباقي'];
-const POS_SALES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 8, 9];
+const POS_SALES_HEADERS = ['رقم الفاتورة', 'التاريخ', 'الوقت (ms)', 'الفرع', 'الكاشير', 'القناة', 'الباركود', 'مفتاح الصنف', 'الصنف', 'الكمية', 'السعر', 'قيمة السطر', 'إجمالي الفاتورة', 'المستلم', 'الباقي', 'الشفت'];
+const POS_SALES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 8, 9, 16];
+// ورقة الشفتات: صف لكل شفت. الشفت المغلق لا يُعدَّل بعد حفظه (يُحفظ كما أُغلق).
+const POS_SHIFTS_SHEET = 'شفتات';
+const POS_SHIFTS_HEADERS = ['رقم الشفت', 'الشفت', 'الفرع', 'وقت الفتح (ms)', 'وقت الفتح', 'وقت الإغلاق (ms)', 'وقت الإغلاق', 'فتحه', 'أغلقه', 'العهدة', 'النقد المعدود', 'مصروفات', 'مسلّم للإدارة', 'المتروك', 'المتوقع', 'الفرق', 'عدد الفواتير', 'الإجمالي', 'كاش', 'كريم', 'طلبات', 'أشيائي', 'أول فاتورة', 'آخر فاتورة'];
+const POS_SHIFTS_TEXT_COLS = [1, 2, 3, 5, 7, 8, 9, 23, 24];
+const POS_SHIFT_NAMES = ['A', 'B', 'C'];
 const POS_MOVES_HEADERS = ['رقم الحركة', 'التاريخ', 'الوقت (ms)', 'مفتاح الصنف', 'الباركود', 'الصنف', 'النوع', 'التغيير', 'الرصيد بعدها', 'بواسطة'];
 const POS_MOVES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 10];
 const POS_CHANNELS = ['كاش', 'كريم', 'طلبات', 'أشيائي'];
@@ -292,23 +297,29 @@ function handlePos_(req) {
 function posPush_(req) {
   const sales = Array.isArray(req.sales) ? req.sales : [];
   const moves = Array.isArray(req.moves) ? req.moves : [];
-  if (sales.length > 60 || moves.length > 300) return { ok: false, error: 'too_many' };
+  const shifts = Array.isArray(req.shifts) ? req.shifts : [];
+  if (sales.length > 60 || moves.length > 300 || shifts.length > 30) return { ok: false, error: 'too_many' };
   const saved = [], rejected = [];
 
   if (sales.length) {
     const sheet = getPosSheet_(POS_SALES_SHEET, POS_SALES_HEADERS);
-    const have = idSet_(sheet);
+    ensureHeader_(sheet, 16, 'الشفت');                            // للأوراق القديمة ذات 15 عموداً
+    const have = idAtMap_(sheet);
     const rows = [];
     sales.forEach(function (s) {
       const id = s && typeof s.id === 'string' ? s.id : '';
-      if (id && have[id]) { saved.push(id); return; }            // وصلت سابقاً (تكرار)
+      if (id && (id in have)) {
+        // نفس الرقم ونفس وقت البيع = وصلت سابقاً (تكرار آمن). رقم مأخوذ بوقت مختلف = تعارض فلا نخسر أي فاتورة بصمت
+        if (have[id] === Number(s.at)) saved.push(id); else rejected.push(id);
+        return;
+      }
       if (validatePosSale_(s)) { rejected.push(id); return; }
-      have[id] = true; saved.push(id);
+      have[id] = Number(s.at); saved.push(id);
       const date = posDate_(s.at);
       s.items.forEach(function (i) {
         rows.push([id, date, Number(s.at), s.branch, s.cashier || '', s.channel, i.b || '', i.k || '', i.n,
           Number(i.q), Number(i.p), Math.round(Number(i.q) * Number(i.p) * 1000) / 1000,
-          Number(s.total), Number(s.recv) || 0, Number(s.change) || 0].map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
+          Number(s.total), Number(s.recv) || 0, Number(s.change) || 0, s.sh || ''].map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
       });
     });
     writeRows_(sheet, rows, POS_SALES_TEXT_COLS);
@@ -316,23 +327,46 @@ function posPush_(req) {
 
   if (moves.length) {
     const sheet = getPosSheet_(POS_MOVES_SHEET, POS_MOVES_HEADERS);
-    const have = idSet_(sheet);
+    const have = idAtMap_(sheet);
     const rows = [];
     moves.forEach(function (m) {
       const id = m && typeof m.id === 'string' ? m.id : '';
-      if (id && have[id]) { saved.push(id); return; }
+      if (id && (id in have)) { saved.push(id); return; }
       if (validatePosMove_(m)) { rejected.push(id); return; }
-      have[id] = true; saved.push(id);
+      have[id] = Number(m.at); saved.push(id);
       rows.push([id, posDate_(m.at), Number(m.at), m.k, m.b || '', m.n, m.t, Number(m.q), Number(m.to), m.by || '']
         .map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
     });
     writeRows_(sheet, rows, POS_MOVES_TEXT_COLS);
   }
+
+  if (shifts.length) {
+    const sh = getPosSheet_(POS_SHIFTS_SHEET, POS_SHIFTS_HEADERS);
+    const last = sh.getLastRow(), rowOf = {}, closedOf = {};
+    if (last > 1) sh.getRange(2, 1, last - 1, 6).getValues().forEach(function (r, i) { rowOf[String(r[0])] = i + 2; closedOf[String(r[0])] = Number(r[5]) > 0; });
+    const add = [];
+    shifts.forEach(function (x) {
+      const id = x && typeof x.id === 'string' ? x.id : '';
+      if (validatePosShift_(x)) { rejected.push(id); return; }
+      if (id in rowOf) {
+        if (!closedOf[id]) {                                      // الشفت المفتوح يُحدَّث، والمغلق يبقى كما حُفظ
+          const row = posShiftRow_(x);
+          POS_SHIFTS_TEXT_COLS.forEach(function (c) { sh.getRange(rowOf[id], c, 1, 1).setNumberFormat('@'); });
+          sh.getRange(rowOf[id], 1, 1, row.length).setValues([row]);
+          if (x.closedAt) closedOf[id] = true;
+        }
+        saved.push(id); return;
+      }
+      rowOf[id] = last + add.length + 1; closedOf[id] = !!x.closedAt;
+      add.push(posShiftRow_(x)); saved.push(id);
+    });
+    writeRows_(sh, add, POS_SHIFTS_TEXT_COLS);
+  }
   return { ok: true, saved: saved, rejected: rejected };
 }
 
 function posPull_() {
-  const out = { ok: true, sales: [], moves: [] };
+  const out = { ok: true, sales: [], moves: [], shifts: [] };
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   const sh = ss.getSheetByName(POS_SALES_SHEET);
@@ -346,7 +380,24 @@ function posPull_() {
           total: Number(r[12]), recv: Number(r[13]), change: Number(r[14]) };
         out.sales.push(s);
       }
+      if (r[15] && !s.sh) s.sh = String(r[15]);
       s.items.push({ b: String(r[6]), k: String(r[7]), n: String(r[8]), q: Number(r[9]), p: Number(r[10]) });
+    });
+  }
+
+  const hh = ss.getSheetByName(POS_SHIFTS_SHEET);
+  if (hh && hh.getLastRow() > 1) {
+    hh.getRange(2, 1, hh.getLastRow() - 1, POS_SHIFTS_HEADERS.length).getValues().forEach(function (r) {
+      const closed = Number(r[5]) > 0;
+      const x = { id: String(r[0]), name: String(r[1]), branch: String(r[2]), openedAt: Number(r[3]), openedBy: String(r[7]), opening: Number(r[9]) || 0,
+        closedAt: closed ? Number(r[5]) : null, no: Number((/-(\d+)$/.exec(String(r[0])) || [0, 0])[1]) };
+      if (closed) {
+        x.closedBy = String(r[8]); x.counted = Number(r[10]) || 0; x.expenses = Number(r[11]) || 0; x.drops = Number(r[12]) || 0; x.left = Number(r[13]) || 0;
+        x.expected = Number(r[14]) || 0; x.diff = Number(r[15]) || 0; x.count = Number(r[16]) || 0; x.total = Number(r[17]) || 0;
+        x.by = {}; POS_CHANNELS.forEach(function (c, i) { x.by[c] = Number(r[18 + i]) || 0; });
+        x.first = String(r[22]); x.last = String(r[23]);
+      }
+      out.shifts.push(x);
     });
   }
 
@@ -373,6 +424,7 @@ function validatePosSale_(s) {
     if (typeof i.p !== 'number' || !isFinite(i.p) || i.p < 0 || i.p > 100000) return 'bad price';
   }
   if (typeof s.total !== 'number' || !isFinite(s.total) || s.total < 0 || s.total > 10000000) return 'bad total';
+  if (s.sh !== undefined && s.sh !== '' && !/^SH\d{8}-\d{1,3}$/.test(String(s.sh))) return 'bad shift';
   return null;
 }
 
@@ -386,6 +438,41 @@ function validatePosMove_(m) {
   if (typeof m.q !== 'number' || !isFinite(m.q) || Math.abs(m.q) > 10000000) return 'bad qty';
   if (typeof m.to !== 'number' || !isFinite(m.to) || Math.abs(m.to) > 10000000) return 'bad balance';
   return null;
+}
+
+function validatePosShift_(x) {
+  if (!x || typeof x !== 'object') return 'bad shift';
+  if (typeof x.id !== 'string' || !/^SH\d{8}-\d{1,3}$/.test(x.id)) return 'bad id';
+  if (POS_SHIFT_NAMES.indexOf(x.name) === -1) return 'bad name';
+  if (POS_BRANCHES.indexOf(x.branch) === -1) return 'bad branch';
+  if (!posTime_(x.openedAt)) return 'bad open time';
+  if (x.closedAt && (!posTime_(x.closedAt) || x.closedAt < x.openedAt)) return 'bad close time';
+  const nums = [x.opening, x.counted, x.expenses, x.drops, x.left, x.expected, x.diff, x.count, x.total];
+  for (const n of nums) if (n !== undefined && n !== null && (typeof n !== 'number' || !isFinite(n) || Math.abs(n) > 10000000)) return 'bad number';
+  return null;
+}
+
+function posShiftRow_(x) {
+  const closed = !!x.closedAt, by = x.by || {}, n = function (v) { return Number(v) || 0; };
+  return [x.id, x.name, x.branch, Number(x.openedAt), posDate_(x.openedAt), closed ? Number(x.closedAt) : 0, closed ? posDate_(x.closedAt) : '',
+    clean_(x.openedBy || ''), closed ? clean_(x.closedBy || '') : '', n(x.opening),
+    closed ? n(x.counted) : '', closed ? n(x.expenses) : '', closed ? n(x.drops) : '', closed ? n(x.left) : '', closed ? n(x.expected) : '', closed ? n(x.diff) : '',
+    closed ? n(x.count) : '', closed ? n(x.total) : ''].concat(
+    POS_CHANNELS.map(function (c) { return closed ? n(by[c]) : ''; }),
+    [closed ? clean_(x.first || '') : '', closed ? clean_(x.last || '') : '']);
+}
+
+// رقم الصف الأول → وقت العملية (ms) لكل رقم فاتورة/حركة، لتمييز التكرار الآمن عن تعارض الأرقام
+function idAtMap_(sheet) {
+  const m = {}, last = sheet.getLastRow();
+  if (last > 1) sheet.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) { m[String(r[0])] = Number(r[2]); });
+  return m;
+}
+
+// يضيف عنواناً ناقصاً لورقة قديمة دون المساس ببياناتها
+function ensureHeader_(sheet, col, text) {
+  const c = sheet.getRange(1, col, 1, 1);
+  if (String(c.getValues()[0][0]) === '') { c.setValues([[text]]); c.setFontWeight('bold'); }
 }
 
 function posTime_(t) {

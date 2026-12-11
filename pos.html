@@ -75,6 +75,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .modal.open { display:flex; }
 .box { background:var(--surface); border-radius:18px; padding:18px; width:min(520px,100%); max-height:92vh; overflow:auto; display:grid; gap:12px; align-content:start; }
 .box.wide { width:min(820px,100%); }
+.box > * { min-width:0; }
+.box td,.box th { overflow-wrap:anywhere; }
 .box h2 { margin:0; font-size:1.2rem; }
 .box .big { font-size:2rem; font-weight:800; text-align:center; }
 .box label { display:grid; gap:4px; font-weight:600; }
@@ -121,6 +123,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   <span id="status">جارٍ تحميل المواد…</span>
   <span class="tbtn" id="branchLbl">فرع الحدادة</span>
   <span class="tbtn" id="userLbl">المستخدم: مصعب</span>
+  <button class="tbtn" id="btnShift">الشفت: …</button>
   <button class="tbtn" id="btnHeld">المعلّقة (0)</button>
   <button class="tbtn" id="btnStock">المخزون</button>
   <button class="tbtn" id="btnReport">التقارير</button>
@@ -230,6 +233,42 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   </div>
 </div>
 
+<!-- فتح شيفت -->
+<div class="modal" id="mShiftOpen" role="dialog" aria-modal="true" aria-label="فتح شيفت">
+  <div class="box">
+    <h2>فتح شيفت جديد</h2>
+    <div class="sub-t">اختر الشيفت</div>
+    <div class="chs" id="shPick" style="grid-template-columns:repeat(3,1fr)"></div>
+    <label>رصيد بداية الشفت (العهدة في الصندوق)
+      <input id="shOpening" inputmode="decimal" autocomplete="off" placeholder="0.000">
+    </label>
+    <div class="row2">
+      <button class="btn ghost" data-close="mShiftOpen">إلغاء</button>
+      <button class="btn ok" id="shOpenOk">فتح الشيفت</button>
+    </div>
+  </div>
+</div>
+
+<!-- إغلاق شيفت -->
+<div class="modal" id="mShiftClose" role="dialog" aria-modal="true" aria-label="إغلاق الشيفت">
+  <div class="box wide">
+    <h2>إغلاق الشيفت</h2>
+    <div id="shClInfo"></div>
+    <div class="row2">
+      <label>النقد المعدود في الصندوق <input id="shClCounted" inputmode="decimal" autocomplete="off"></label>
+      <label>مصروفات / مسحوبات <input id="shClExp" inputmode="decimal" autocomplete="off"></label>
+      <label>مبالغ سُلّمت للإدارة <input id="shClDrop" inputmode="decimal" autocomplete="off"></label>
+      <label>المتروك للشفت التالي <input id="shClLeft" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <div class="change" id="shClDiff"></div>
+    <div class="sub-t">المتوقع = العهدة + مبيعات الكاش − المصروفات − المسلَّم للإدارة.<br>بعد الإغلاق يُحفظ الشيفت بكل تفاصيله في التقارير ولا يمكن تعديله أو حذفه.</div>
+    <div class="row2">
+      <button class="btn ghost" data-close="mShiftClose">رجوع</button>
+      <button class="btn danger" id="shCloseOk">إغلاق الشيفت</button>
+    </div>
+  </div>
+</div>
+
 <!-- تقارير -->
 <div class="modal" id="mRep" role="dialog" aria-modal="true" aria-label="التقارير">
   <div class="box wide">
@@ -237,6 +276,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     <div class="tabs" id="rpTabs">
       <button data-t="sales" class="on">المبيعات</button>
       <button data-t="stock">الكميات المتبقية</button>
+      <button data-t="shifts">الشفتات</button>
     </div>
     <div id="rpSales" style="display:grid;gap:10px">
       <div class="row2">
@@ -244,6 +284,11 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
         <label>إلى <input type="date" id="repTo"></label>
       </div>
       <div id="repBody"></div>
+    </div>
+    <div id="rpShifts" style="display:none;gap:10px">
+      <div id="shList"></div>
+      <div id="shDetail" style="display:none"></div>
+      <button class="btn" id="shCsv">تصدير الشفتات CSV</button>
     </div>
     <div id="rpStock" style="display:none;gap:10px">
       <label>بحث <input id="rpQ" type="search" placeholder="اسم أو باركود"></label>
@@ -293,7 +338,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   var LOW_QTY = 5; // أقل أو يساوي هذا الرقم يُلوَّن بالأحمر في تقرير المتبقي
   // نفس سكربت الطلبات والحسابات (orders.gs) وفيه معالجات نقطة البيع
   var ORDERS_API_URL = "https://script.google.com/macros/s/AKfycbzjqaVcKMqaDYvidpwRlpWD7NQFzfuYVGz1dVPcm682QJEDHRmygVfMxzs8CEjO3TQlJA/exec";
-  var K = { pin: "pos-pin-v1", dev: "pos-dev-v1", prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
+  var K = { shifts: "pos-shifts-v1", pin: "pos-pin-v1", dev: "pos-dev-v1", prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -504,6 +549,150 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   document.addEventListener("click", function (e) { var c = e.target.getAttribute && e.target.getAttribute("data-close"); if (c) { closeM(c); $("q").focus(); } });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") document.querySelectorAll(".modal.open").forEach(function (m) { if (m.id === "mCam") stopCam(); m.classList.remove("open"); }); });
 
+  /* ---------- الشيفتات (فتح / إغلاق / حفظ دائم في التقارير) ---------- */
+  var SHIFT_NAMES = ["A", "B", "C"], shiftPick = "A";
+  function num(v) { var t = String(v == null ? "" : v).trim().replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x0660; }).replace(/[٫،,]/g, "."); var x = parseFloat(t); return isNaN(x) ? 0 : x; }
+  function allShifts() { return load(K.shifts, []); }
+  function openShift() { var a = allShifts(); for (var i = a.length - 1; i >= 0; i--) if (!a[i].closedAt) return a[i]; return null; }
+  function hm(ms) { return new Date(ms).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" }); }
+  function dtm(ms) { return new Date(ms).toLocaleString("ar", { dateStyle: "short", timeStyle: "short" }); }
+  function statusOf(d) { return d === 0 ? "مطابق" : d > 0 ? "زيادة" : "عجز"; }
+  function renderShiftBtn() {
+    var s = openShift(), b = $("btnShift");
+    if (s) { b.textContent = "الشفت " + s.name + " مفتوح منذ " + hm(s.openedAt) + (Date.now() - s.openedAt > 86400000 ? " ⚠" : "") + " · إغلاق"; b.style.background = "#1b7f3b"; b.style.borderColor = "#1b7f3b"; }
+    else { b.textContent = "لا يوجد شيفت مفتوح · فتح شيفت"; b.style.background = "#b3261e"; b.style.borderColor = "#b3261e"; }
+  }
+  function shiftSales(id) { return load(K.sales, []).filter(function (x) { return x.sh === id; }).sort(function (a, b) { return a.at - b.at; }); }
+  function summarize(id) {
+    var list = shiftSales(id), by = {}, tot = 0;
+    CHANNELS.forEach(function (c) { by[c] = 0; });
+    list.forEach(function (x) { by[x.channel] = r3((by[x.channel] || 0) + x.total); tot += x.total; });
+    return { list: list, by: by, total: r3(tot), count: list.length, first: list.length ? list[0].id : "", last: list.length ? list[list.length - 1].id : "" };
+  }
+  function shiftView(s) {
+    var closed = !!s.closedAt, m = summarize(s.id);
+    var v = { s: s, closed: closed, list: m.list,
+      count: closed && s.count != null ? s.count : m.count, total: closed && s.total != null ? s.total : m.total,
+      by: closed && s.by ? s.by : m.by, first: closed ? (s.first || "") : m.first, last: closed ? (s.last || "") : m.last };
+    v.expected = closed && s.expected != null ? s.expected : r3((s.opening || 0) + (v.by["كاش"] || 0));
+    v.diff = closed && s.diff != null ? s.diff : null;
+    return v;
+  }
+  function renderShiftPick() { $("shPick").innerHTML = SHIFT_NAMES.map(function (n) { return '<button data-n="' + n + '" class="' + (n === shiftPick ? "on" : "") + '">' + n + "</button>"; }).join(""); }
+  $("shPick").addEventListener("click", function (e) { var n = e.target.getAttribute("data-n"); if (n) { shiftPick = n; renderShiftPick(); } });
+  function openOpenDlg() {
+    var a = allShifts(), last = a.length ? a[a.length - 1].name : "C";
+    shiftPick = SHIFT_NAMES[(SHIFT_NAMES.indexOf(last) + 1) % SHIFT_NAMES.length];
+    renderShiftPick(); $("shOpening").value = ""; openM("mShiftOpen"); setTimeout(function () { $("shOpening").focus(); }, 50);
+  }
+  $("shOpenOk").addEventListener("click", function () {
+    if (openShift()) return toast("يوجد شيفت مفتوح بالفعل", true);
+    var now = Date.now(), day = dayKey(now).replace(/-/g, ""), a = allShifts(), n = 0;
+    a.forEach(function (x) { var m = /^SH(\d{8})-(\d+)$/.exec(x.id); if (m && m[1] === day) n = Math.max(n, +m[2]); });
+    var sh = { id: "SH" + day + "-" + (n + 1), no: n + 1, name: shiftPick, branch: BRANCH, openedAt: now, openedBy: USER, opening: num($("shOpening").value), closedAt: null };
+    a.push(sh); if (!save(K.shifts, a)) return;
+    closeM("mShiftOpen"); renderShiftBtn(); scheduleSync(); toast("تم فتح الشيفت " + sh.name + " · " + hm(now)); $("q").focus();
+  });
+  function closeCalc() {
+    var s = openShift(); if (!s) return null;
+    var m = summarize(s.id), exp = r3((s.opening || 0) + m.by["كاش"] - num($("shClExp").value) - num($("shClDrop").value));
+    var has = $("shClCounted").value.trim() !== "", counted = num($("shClCounted").value);
+    return { s: s, m: m, exp: exp, has: has, counted: counted, diff: r3(counted - exp) };
+  }
+  function renderClose() {
+    var c = closeCalc(); if (!c) return;
+    var h = "<table><tr><td>الشيفت</td><td class='num'>" + esc(c.s.name) + "</td></tr><tr><td>وقت الفتح</td><td class='num'>" + esc(dtm(c.s.openedAt)) + "</td></tr>" +
+      "<tr><td>وقت الإغلاق (الآن)</td><td class='num'>" + esc(dtm(Date.now())) + "</td></tr><tr><td>عدد الفواتير</td><td class='num'>" + c.m.count + "</td></tr>" +
+      CHANNELS.map(function (ch) { return "<tr><td>" + esc(ch) + "</td><td class='num'>" + money(c.m.by[ch] || 0) + "</td></tr>"; }).join("") +
+      "<tr><th>إجمالي مبيعات الشفت</th><th class='num'>" + money(c.m.total) + "</th></tr>" +
+      "<tr><td>العهدة (بداية الشفت)</td><td class='num'>" + money(c.s.opening || 0) + "</td></tr>" +
+      "<tr><th>المتوقع في الصندوق</th><th class='num'>" + money(c.exp) + "</th></tr></table>";
+    $("shClInfo").innerHTML = h;
+    $("shClDiff").textContent = c.has ? "الفرق: " + money(c.diff) + " د.أ — " + statusOf(c.diff) : "";
+    $("shClDiff").style.color = !c.has ? "" : c.diff === 0 ? "var(--ok)" : c.diff < 0 ? "var(--danger)" : "";
+  }
+  function openCloseDlg() {
+    ["shClCounted", "shClExp", "shClDrop", "shClLeft"].forEach(function (i) { $(i).value = ""; });
+    renderClose(); openM("mShiftClose"); setTimeout(function () { $("shClCounted").focus(); }, 50);
+  }
+  ["shClCounted", "shClExp", "shClDrop", "shClLeft"].forEach(function (i) { $(i).addEventListener("input", renderClose); });
+  $("btnShift").addEventListener("click", function () { if (openShift()) openCloseDlg(); else openOpenDlg(); });
+  $("shCloseOk").addEventListener("click", function () {
+    var c = closeCalc(); if (!c) return;
+    if (!c.has) return toast("أدخل النقد المعدود في الصندوق", true);
+    if (cart.length && !confirm("توجد فاتورة غير مكتملة على الشاشة ولن تُحسب. متابعة الإغلاق؟")) return;
+    if (load(K.held, []).length && !confirm("توجد فواتير معلّقة غير مدفوعة. متابعة الإغلاق؟")) return;
+    var a = allShifts(), cur = null;
+    a.forEach(function (x) { if (x.id === c.s.id) cur = x; });
+    cur.closedAt = Date.now(); cur.closedBy = USER; cur.counted = c.counted; cur.expenses = num($("shClExp").value); cur.drops = num($("shClDrop").value);
+    cur.left = num($("shClLeft").value); cur.expected = c.exp; cur.diff = c.diff; cur.count = c.m.count; cur.total = c.m.total; cur.by = c.m.by; cur.first = c.m.first; cur.last = c.m.last;
+    delete cur.sy;
+    if (!save(K.shifts, a)) return;
+    closeM("mShiftClose"); renderShiftBtn(); scheduleSync();
+    toast("تم إغلاق الشيفت " + cur.name + " · " + statusOf(cur.diff));
+    openReports("shifts"); showShiftDetail(cur.id);
+  });
+
+  function shiftRows(v) {
+    var s = v.s, rows = [["الحالة", v.closed ? "مغلق" : "مفتوح"], ["الشيفت", s.name + " (رقم " + s.no + " لهذا اليوم)"], ["الفرع", s.branch],
+      ["فتح الشيفت", dtm(s.openedAt) + (s.openedBy ? " · " + s.openedBy : "")], ["إغلاق الشيفت", v.closed ? dtm(s.closedAt) + (s.closedBy ? " · " + s.closedBy : "") : "لم يُغلق بعد"]];
+    var dur = Math.max(0, (s.closedAt || Date.now()) - s.openedAt);
+    rows.push(["مدة الشيفت", Math.floor(dur / 3600000) + " ساعة و " + Math.floor(dur % 3600000 / 60000) + " دقيقة"]);
+    rows.push(["عدد الفواتير", v.count]); rows.push(["أول فاتورة", v.first || "—"]); rows.push(["آخر فاتورة", v.last || "—"]);
+    return rows;
+  }
+  function showShiftDetail(id) {
+    var s = allShifts().filter(function (x) { return x.id === id; })[0]; if (!s) return;
+    var v = shiftView(s);
+    var h = "<div class='row2'><button class='btn ghost' id='shBack'>رجوع للقائمة</button><button class='btn' id='shPrint' data-id='" + esc(s.id) + "'>طباعة ملخص الشيفت</button></div><h2 style='margin:10px 0 4px'>الشيفت " + esc(s.name) + " — " + esc(dayKey(s.openedAt)) + "</h2><table>" +
+      shiftRows(v).map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td class='num'>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table>" +
+      "<table><tr><th>طريقة الدفع</th><th class='num'>المبيعات</th></tr>" + CHANNELS.map(function (ch) { return "<tr><td>" + esc(ch) + "</td><td class='num'>" + money(v.by[ch] || 0) + "</td></tr>"; }).join("") +
+      "<tr><th>إجمالي المبيعات</th><th class='num'>" + money(v.total) + "</th></tr></table>" +
+      "<table><tr><td>العهدة (بداية الشفت)</td><td class='num'>" + money(s.opening || 0) + "</td></tr><tr><td>+ مبيعات الكاش</td><td class='num'>" + money(v.by["كاش"] || 0) + "</td></tr>" +
+      (v.closed ? "<tr><td>− مصروفات / مسحوبات</td><td class='num'>" + money(s.expenses || 0) + "</td></tr><tr><td>− مسلَّم للإدارة</td><td class='num'>" + money(s.drops || 0) + "</td></tr>" : "") +
+      "<tr><th>المتوقع في الصندوق</th><th class='num'>" + money(v.expected) + "</th></tr>" +
+      (v.closed ? "<tr><td>النقد المعدود فعلياً</td><td class='num'>" + money(s.counted || 0) + "</td></tr><tr><th>الفرق</th><th class='num " + (v.diff < 0 ? "low" : "") + "'>" + money(v.diff) + " — " + statusOf(v.diff) + "</th></tr><tr><td>المتروك للشفت التالي</td><td class='num'>" + money(s.left || 0) + "</td></tr>" : "") +
+      "</table>";
+    if (v.list.length) h += "<div class='sub-t'>فواتير الشيفت</div><div class='tw'><table><tr><th>رقم الفاتورة</th><th>الوقت</th><th>الطريقة</th><th class='num'>المبلغ</th></tr>" +
+      v.list.map(function (x) { return "<tr><td>" + esc(x.id) + "</td><td>" + esc(hm(x.at)) + "</td><td>" + esc(x.channel) + "</td><td class='num'>" + money(x.total) + "</td></tr>"; }).join("") + "</table></div>";
+    $("shList").style.display = "none"; $("shCsv").style.display = "none"; $("shDetail").style.display = "block"; $("shDetail").innerHTML = h;
+  }
+  function renderShifts() {
+    $("shDetail").style.display = "none"; $("shList").style.display = ""; $("shCsv").style.display = "";
+    var a = allShifts().slice().reverse();
+    if (!a.length) { $("shList").innerHTML = '<div class="empty">لا توجد شيفتات بعد. اضغط «فتح شيفت» في الشريط العلوي.</div>'; return; }
+    $("shList").innerHTML = "<div class='sub-t'>كل الشيفتات محفوظة ولا تُحذف · الأحدث أولاً</div><div class='tw'><table><tr><th>الشيفت</th><th>التاريخ</th><th>فتح</th><th>إغلاق</th><th class='num'>فواتير</th><th class='num'>الإجمالي</th><th class='num'>الفرق</th><th></th></tr>" +
+      a.map(function (s) { var v = shiftView(s);
+        return "<tr><td>" + esc(s.name) + "</td><td>" + esc(dayKey(s.openedAt)) + "</td><td>" + esc(hm(s.openedAt)) + "</td><td>" + (v.closed ? esc(hm(s.closedAt)) : "<b>مفتوح</b>") + "</td><td class='num'>" + v.count + "</td><td class='num'>" + money(v.total) +
+          "</td><td class='num " + (v.diff < 0 ? "low" : "") + "'>" + (v.diff === null ? "—" : money(v.diff)) + "</td><td><button class='btn ghost' data-sh='" + esc(s.id) + "'>تفاصيل</button></td></tr>"; }).join("") + "</table></div>";
+  }
+  $("shList").addEventListener("click", function (e) { var b = e.target.closest("[data-sh]"); if (b) showShiftDetail(b.getAttribute("data-sh")); });
+  $("shDetail").addEventListener("click", function (e) {
+    if (e.target.id === "shBack") renderShifts();
+    else if (e.target.id === "shPrint") printShift(e.target.getAttribute("data-id"));
+  });
+  function printShift(id) {
+    var s = allShifts().filter(function (x) { return x.id === id; })[0]; if (!s) return;
+    var v = shiftView(s);
+    $("receipt").innerHTML = "<h3>" + esc(STORE_NAME) + '</h3><div class="c">' + esc(s.branch) + "<br><b>ملخص الشيفت " + esc(s.name) + "</b></div><table>" +
+      shiftRows(v).map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") +
+      CHANNELS.map(function (ch) { return "<tr><td>" + esc(ch) + "</td><td>" + money(v.by[ch] || 0) + "</td></tr>"; }).join("") +
+      "<tr><td><b>الإجمالي</b></td><td><b>" + money(v.total) + "</b></td></tr><tr><td>العهدة</td><td>" + money(s.opening || 0) + "</td></tr><tr><td>المتوقع في الصندوق</td><td>" + money(v.expected) + "</td></tr>" +
+      (v.closed ? "<tr><td>المعدود</td><td>" + money(s.counted || 0) + "</td></tr><tr><td><b>الفرق</b></td><td><b>" + money(v.diff) + " " + statusOf(v.diff) + "</b></td></tr>" : "") + "</table>";
+    setTimeout(function () { try { window.print(); } catch (e) {} }, 150);
+  }
+  $("shCsv").addEventListener("click", function () {
+    var a = allShifts(); if (!a.length) return toast("لا توجد شيفتات", true);
+    var head = ["رقم الشفت", "الشيفت", "الفرع", "وقت الفتح", "وقت الإغلاق", "فتحه", "أغلقه", "العهدة"].concat(CHANNELS, ["الإجمالي", "مصروفات", "مسلّم للإدارة", "المتوقع", "المعدود", "الفرق", "المتروك", "عدد الفواتير", "أول فاتورة", "آخر فاتورة"]);
+    var lines = [head.map(function (h) { return csvCell(h); }).join(",")];
+    a.forEach(function (s) { var v = shiftView(s);
+      lines.push([csvCell(s.id), csvCell(s.name), csvCell(s.branch), csvCell(new Date(s.openedAt).toLocaleString("en-GB")), csvCell(s.closedAt ? new Date(s.closedAt).toLocaleString("en-GB") : "مفتوح"), csvCell(s.openedBy), csvCell(s.closedBy), csvCell(money(s.opening || 0), 1)]
+        .concat(CHANNELS.map(function (ch) { return csvCell(money(v.by[ch] || 0), 1); }),
+          [csvCell(money(v.total), 1), csvCell(v.closed ? money(s.expenses || 0) : "", 1), csvCell(v.closed ? money(s.drops || 0) : "", 1), csvCell(money(v.expected), 1), csvCell(v.closed ? money(s.counted || 0) : "", 1),
+           csvCell(v.closed ? money(v.diff) : "", 1), csvCell(v.closed ? money(s.left || 0) : "", 1), csvCell(v.count, 1), csvCell(v.first), csvCell(v.last)]).join(",")); });
+    download("الشفتات-" + dayKey(Date.now()) + ".csv", lines);
+  });
+
   /* ---------- الدفع ---------- */
   function updChange() {
     var t = totals().tot, r = parseFloat($("recv").value);
@@ -512,6 +701,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   }
   $("btnPay").addEventListener("click", function () {
     if (!cart.length) return;
+    if (!openShift()) { toast("افتح شيفت أولاً قبل البيع", true); return openOpenDlg(); }
     var t = totals().tot;
     $("payTot").textContent = money(t); $("recv").value = money(t); renderChannel();
     var q = [t, Math.ceil(t), 5, 10, 20, 50].filter(function (v, i, a) { return v >= t && a.indexOf(v) === i; }).slice(0, 4);
@@ -527,10 +717,13 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   $("payOk").addEventListener("click", function () {
     var t = totals(), recv = parseFloat($("recv").value), cash = channel === "كاش";
     if (cash && (isNaN(recv) || recv + 0.0005 < t.tot)) return toast("المبلغ المستلم أقل من الإجمالي", true);
+    var sh = openShift(); if (!sh) { toast("افتح شيفت أولاً قبل البيع", true); closeM("mPay"); return openOpenDlg(); }
     var now = new Date(), day = dayKey(now.getTime()).replace(/-/g, "");
-    var seq = load(K.seq, { d: "", n: 0 }); if (seq.d !== day) seq = { d: day, n: 0 }; seq.n++; save(K.seq, seq);
+    var seq = load(K.seq, { d: "", n: 0 }); if (seq.d !== day) seq = { d: day, n: 0 };
+    var mx = 0; load(K.sales, []).forEach(function (x) { var m = x.id && x.id.indexOf("S" + day + "-") === 0 ? /-(\d{4})$/.exec(x.id) : null; if (m) mx = Math.max(mx, +m[1]); });
+    seq.n = Math.max(seq.n, mx) + 1; save(K.seq, seq);   // تسلسلي بلا فجوات: 0001, 0002, 0003 ... ويبدأ من جديد كل يوم
     var sale = {
-      id: "S" + day + "-" + devTag() + "-" + String(seq.n).padStart(4, "0"), at: now.getTime(), branch: BRANCH, cashier: USER,
+      id: "S" + day + "-" + String(seq.n).padStart(4, "0"), sh: sh.id, at: now.getTime(), branch: BRANCH, cashier: USER,
       channel: channel, items: cart.map(function (l) { return { k: l.key, b: l.b, n: l.n, p: l.price, q: l.qty }; }),
       total: t.tot, recv: cash ? recv : t.tot, change: cash ? Math.max(0, r3(recv - t.tot)) : 0
     };
@@ -544,7 +737,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   /* ---------- الإيصال ---------- */
   function printReceipt(s) {
     var rows = s.items.map(function (i) { return "<tr><td>" + esc(i.n) + "</td><td>" + i.q + "</td><td>" + money(i.p * i.q) + "</td></tr>"; }).join("");
-    $("receipt").innerHTML = "<h3>" + esc(STORE_NAME) + '</h3><div class="c">' + esc(s.branch) + "<br>" + esc(new Date(s.at).toLocaleString("ar")) + "<br>رقم الفاتورة: " + esc(s.id) +
+    $("receipt").innerHTML = "<h3>" + esc(STORE_NAME) + '</h3><div class="c">' + esc(s.branch) + "<br>" + esc(new Date(s.at).toLocaleString("ar")) + "<br>رقم الفاتورة: " + esc(s.id) + (s.sh ? "<br>الشيفت: " + esc((allShifts().filter(function (x) { return x.id === s.sh; })[0] || { name: "" }).name) : "") +
       (s.cashier ? "<br>الكاشير: " + esc(s.cashier) : "") + "</div><table><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr>" + rows + "</table>" +
       "<p><b>الإجمالي: " + money(s.total) + " د.أ</b><br>القناة: " + esc(s.channel || s.method || "") +
       (s.channel === "كاش" ? " · المستلم " + money(s.recv) + " · الباقي " + money(s.change) : "") + '</p><div class="c">شكراً لزيارتكم</div>';
@@ -627,11 +820,16 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
       rows.slice(0, 500).map(function (r) { var cls = r.rem !== null && r.rem <= LOW_QTY ? "low" : "";
         return "<tr><td>" + esc(r.n) + "</td><td>" + esc(r.b) + "</td><td class='num " + cls + "'>" + (r.rem === null ? "لم يُجرد" : r.rem) + "</td></tr>"; }).join("") + "</table></div>";
   }
-  $("btnReport").addEventListener("click", function () { var d = dayKey(Date.now()); $("repFrom").value = d; $("repTo").value = d; renderSales(); renderStock(); openM("mRep"); });
+  function openReports(tab) {
+    var d = dayKey(Date.now()); $("repFrom").value = d; $("repTo").value = d; renderSales(); renderStock(); renderShifts(); openM("mRep");
+    var b = document.querySelector('#rpTabs button[data-t="' + (tab || "sales") + '"]'); if (b) b.click();
+  }
+  $("btnReport").addEventListener("click", function () { openReports("sales"); });
   $("repFrom").addEventListener("change", renderSales); $("repTo").addEventListener("change", renderSales); $("rpQ").addEventListener("input", renderStock);
   $("rpTabs").addEventListener("click", function (e) { var t = e.target.getAttribute("data-t"); if (!t) return;
     document.querySelectorAll("#rpTabs button").forEach(function (b) { b.classList.toggle("on", b === e.target); });
-    $("rpSales").style.display = t === "sales" ? "grid" : "none"; $("rpStock").style.display = t === "stock" ? "grid" : "none"; if (t === "stock") renderStock(); });
+    $("rpSales").style.display = t === "sales" ? "grid" : "none"; $("rpStock").style.display = t === "stock" ? "grid" : "none"; $("rpShifts").style.display = t === "shifts" ? "grid" : "none";
+    if (t === "stock") renderStock(); if (t === "shifts") renderShifts(); });
   $("repLast").addEventListener("click", function () { var s = load(K.sales, []); if (!s.length) return toast("لا توجد مبيعات", true); printReceipt(s[s.length - 1]); });
 
   function csvCell(v, isNum) { v = String(v == null ? "" : v); if (!isNum && /^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
@@ -708,7 +906,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   }
   function counts() {
     var s = load(K.sales, []), m = load(K.moves, []), c = { pend: 0, rej: 0 };
-    s.concat(m).forEach(function (x) { if (!x.sy) c.pend++; else if (x.sy === 2) c.rej++; });
+    s.concat(m, load(K.shifts, [])).forEach(function (x) { if (!x.sy) c.pend++; else if (x.sy === 2) c.rej++; });
     return c;
   }
   var syncing = false, syncBlocked = false, syncMsg = "", syncTimer = null, lastOk = "";
@@ -731,7 +929,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   function markSent(ids, val) {
     if (!ids.length) return;
     var set = {}; ids.forEach(function (i) { set[i] = 1; });
-    [K.sales, K.moves].forEach(function (key) {
+    [K.sales, K.moves, K.shifts].forEach(function (key) {
       var a = load(key, []), ch = false;
       a.forEach(function (x) { if (x.id && set[x.id] && !x.sy) { x.sy = val; ch = true; } });
       if (ch) save(key, a);
@@ -748,8 +946,9 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var pin = load(K.pin, ""); ensureMoveIds();
     var ps = load(K.sales, []).filter(function (x) { return !x.sy; }).slice(0, 40);
     var pm = load(K.moves, []).filter(function (x) { return !x.sy; }).slice(0, 200);
-    if (!ps.length && !pm.length) return Promise.resolve();
-    return postApi({ action: "pos_push", pin: pin, sales: ps, moves: pm }).then(function (r) {
+    var pshf = load(K.shifts, []).filter(function (x) { return !x.sy; }).slice(0, 20);
+    if (!ps.length && !pm.length && !pshf.length) return Promise.resolve();
+    return postApi({ action: "pos_push", pin: pin, sales: ps, moves: pm, shifts: pshf }).then(function (r) {
       if (!r || !r.ok) throw r;
       markSent(r.saved || [], 1); markSent(r.rejected || [], 2);
       var left = counts().pend;
@@ -773,6 +972,15 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
         m.sy = 1; moves.push(m);
       });
       moves.sort(function (a, b) { return a.at - b.at; }); save(K.moves, moves);
+      var shl = load(K.shifts, []), shh = {};
+      shl.forEach(function (x) { shh[x.id] = x; });
+      (r.shifts || []).forEach(function (x) {
+        var l = shh[x.id];
+        if (!l) { x.sy = 1; shl.push(x); }
+        else if (!l.closedAt && x.closedAt) { x.sy = 1; shl[shl.indexOf(l)] = x; }          // أُغلق من جهاز آخر
+        else if (!!l.closedAt === !!x.closedAt && !l.sy) l.sy = 1;
+      });
+      shl.sort(function (a, b) { return a.openedAt - b.openedAt; }); save(K.shifts, shl);
     });
   }
   function syncNow(manual) {
@@ -782,7 +990,8 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     return pushAll().then(pullAll).then(function () {
       lastOk = new Date().toLocaleTimeString("ar"); setSync("تمت المزامنة ✓");
       if ($("mStock").classList.contains("open")) renderStLog();
-      if ($("mRep").classList.contains("open")) { renderSales(); renderStock(); }
+      renderShiftBtn();
+      if ($("mRep").classList.contains("open")) { renderSales(); renderStock(); if ($("shDetail").style.display === "none") renderShifts(); }
     }).catch(syncErr).then(function () { syncing = false; setSync(syncMsg); });
   }
   $("btnSync").addEventListener("click", function () { $("syPin").value = ""; setSync(syncMsg || "…"); openM("mSync"); });
@@ -798,7 +1007,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   /* ---------- إعدادات الجهاز ---------- */
   $("btnReload").addEventListener("click", function () { loadProducts(true).then(function () { toast("تم تحديث المواد"); }); });
   heldCount(); renderChannel(); renderCart(); loadProducts(false); $("q").focus();
-  setSync(""); setTimeout(function () { syncNow(false); }, 1200);
+  setSync(""); renderShiftBtn(); setInterval(renderShiftBtn, 60000); setTimeout(function () { syncNow(false); }, 1200);
   window.addEventListener("beforeunload", function (e) { if (cart.length) { e.preventDefault(); e.returnValue = ""; } });
 })();
 </script>
