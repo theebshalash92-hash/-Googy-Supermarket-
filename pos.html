@@ -336,8 +336,8 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   var USER = "مصعب";            // اسم المستخدم (الكاشير) ثابت
   var CHANNELS = ["كاش", "كريم", "طلبات", "أشيائي"];
   var LOW_QTY = 5; // أقل أو يساوي هذا الرقم يُلوَّن بالأحمر في تقرير المتبقي
-  // نفس سكربت الطلبات والحسابات (orders.gs) وفيه معالجات نقطة البيع
-  var ORDERS_API_URL = "https://script.google.com/macros/s/AKfycbzjqaVcKMqaDYvidpwRlpWD7NQFzfuYVGz1dVPcm682QJEDHRmygVfMxzs8CEjO3TQlJA/exec";
+  // سكربت جوجل الخاص بنقطة البيع (orders.gs منشور من ملف «مبيعات نقطة البيع»)
+  var ORDERS_API_URL = "https://script.google.com/macros/s/AKfycbyy48vVjqydGSlKvtn5lVBKU1TK6FKTFZSsU2h--7593dsVifUHVXX_1rVV_zHJSAEm/exec";
   var K = { shifts: "pos-shifts-v1", pin: "pos-pin-v1", dev: "pos-dev-v1", prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
 
   var $ = function (id) { return document.getElementById(id); };
