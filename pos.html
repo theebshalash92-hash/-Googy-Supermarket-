@@ -124,6 +124,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   <span class="tbtn" id="branchLbl">فرع الحدادة</span>
   <span class="tbtn" id="userLbl">المستخدم: مصعب</span>
   <button class="tbtn" id="btnShift">الشفت: …</button>
+  <button class="tbtn" id="btnAddItem">+ صنف جديد</button>
   <button class="tbtn" id="btnHeld">المعلّقة (0)</button>
   <button class="tbtn" id="btnStock">المخزون</button>
   <button class="tbtn" id="btnReport">التقارير</button>
@@ -233,6 +234,31 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   </div>
 </div>
 
+<!-- صنف جديد -->
+<div class="modal" id="mItem" role="dialog" aria-modal="true" aria-label="إضافة صنف جديد">
+  <div class="box">
+    <h2>إضافة صنف جديد</h2>
+    <label>الباركود (اتركه فارغاً إن لم يكن له باركود)
+      <input id="itBarcode" inputmode="numeric" autocomplete="off">
+    </label>
+    <div class="sub-t" id="itMsg"></div>
+    <label>اسم الصنف <input id="itName" autocomplete="off"></label>
+    <div class="row2">
+      <label>الحجم / الوزن (اختياري) <input id="itSize" autocomplete="off" placeholder="مثال: 500 غ"></label>
+      <label>التصنيف (اختياري) <input id="itGroup" list="itGroups" autocomplete="off"><datalist id="itGroups"></datalist></label>
+    </div>
+    <div class="row2">
+      <label>سعر البيع (د.أ) <input id="itPrice" inputmode="decimal" autocomplete="off" placeholder="0.000"></label>
+      <label>الكمية المتوفرة الآن <input id="itQty" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+    </div>
+    <div class="sub-t">يظهر الصنف فوراً في البحث والمسح ويُحفظ في ورقة «أصناف جديدة» بجوجل شيت. الكمية تُسجَّل كجرد في المخزون.</div>
+    <div class="row2">
+      <button class="btn ghost" data-close="mItem">إلغاء</button>
+      <button class="btn ok" id="itSave">حفظ الصنف</button>
+    </div>
+  </div>
+</div>
+
 <!-- فتح شيفت -->
 <div class="modal" id="mShiftOpen" role="dialog" aria-modal="true" aria-label="فتح شيفت">
   <div class="box">
@@ -339,7 +365,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   var LOW_QTY = 5; // أقل أو يساوي هذا الرقم يُلوَّن بالأحمر في تقرير المتبقي
   // سكربت جوجل الخاص بنقطة البيع (orders.gs منشور من ملف «مبيعات نقطة البيع»)
   var ORDERS_API_URL = "https://script.google.com/macros/s/AKfycbxwgakR0rQo0nAShp9ZqTFuB2hi0B3-IjShkkBCYXAd7opayzBqRqnRyBEeNTRdxTBw/exec";
-  var K = { shifts: "pos-shifts-v1", pin: "pos-pin-v1", dev: "pos-dev-v1", prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
+  var K = { newitems: "pos-newitems-v1", shifts: "pos-shifts-v1", pin: "pos-pin-v1", dev: "pos-dev-v1", prods: "pos-products-v1", sales: "pos-sales-v1", held: "pos-held-v1", cashier: "pos-cashier-v1", branch: "pos-branch-v1", seq: "pos-seq-v1", moves: "pos-moves-v1", chan: "pos-channel-v1" };
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -388,14 +414,21 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     });
     return out;
   }
+  function applyNewItems() {   // الأصناف المضافة من نقطة البيع تُضاف فوق قائمة الشيت (لا تدخل الذاكرة المؤقتة للشيت)
+    load(K.newitems, []).forEach(function (x) {
+      var b = norm(x.b || "");
+      if (b ? findByCode(b) : products.some(function (p) { return !p.b && p.n === x.n && p.s === (x.s || ""); })) return;
+      products.push({ b: b, n: x.n, s: x.s || "", c: x.c || "", p: x.p, nw: 1 });
+    });
+  }
   function setProducts(list, src) {
-    products = list; save(K.prods, { at: Date.now(), list: list });
-    $("status").textContent = list.length + " صنف · " + src;
+    save(K.prods, { at: Date.now(), list: list }); products = list; applyNewItems();
+    $("status").textContent = products.length + " صنف · " + src;
   }
   function loadProducts(force) {
     var cached = load(K.prods, null);
     if (cached && cached.list && cached.list.length && !force) {
-      products = cached.list; $("status").textContent = products.length + " صنف · من الذاكرة";
+      products = cached.list; applyNewItems(); $("status").textContent = products.length + " صنف · من الذاكرة";
     }
     $("status").textContent = (products.length ? products.length + " صنف · " : "") + "جارٍ التحديث…";
     return fetch(PRODUCTS_API + "?t=" + Date.now(), { cache: "no-store" })
@@ -497,7 +530,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var hit = findByCode(v); if (hit) return pick(hit);
     var r = search(v);
     if (r.length === 1) return pick(r[0]);
-    if (!r.length) { beep(false); toast("الصنف غير موجود: " + v, true); }
+    if (!r.length) { beep(false); if (/^\d{6,}$/.test(norm(v))) openItemDlg(v, true); else toast("الصنف غير موجود: " + v, true); }
   }
   $("q").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submitQuery(); } });
   $("q").addEventListener("input", renderRes);
@@ -549,6 +582,40 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   function closeM(id) { $(id).classList.remove("open"); }
   document.addEventListener("click", function (e) { var c = e.target.getAttribute && e.target.getAttribute("data-close"); if (c) { closeM(c); $("q").focus(); } });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") document.querySelectorAll(".modal.open").forEach(function (m) { if (m.id === "mCam") stopCam(); m.classList.remove("open"); }); });
+
+  /* ---------- إضافة صنف جديد ---------- */
+  var itemAddToCart = false;
+  function openItemDlg(code, addToCart) {
+    itemAddToCart = !!addToCart;
+    ["itBarcode", "itName", "itSize", "itGroup", "itPrice", "itQty"].forEach(function (i) { $(i).value = ""; });
+    $("itBarcode").value = code ? String(code).trim() : ""; $("itMsg").textContent = "";
+    var gs = {}, gl = []; products.forEach(function (p) { if (p.c && !gs[p.c]) { gs[p.c] = 1; gl.push(p.c); } });
+    gl.sort(function (a, b) { return a.localeCompare(b, "ar"); });
+    $("itGroups").innerHTML = gl.map(function (g) { return '<option value="' + esc(g) + '">'; }).join("");
+    openM("mItem"); setTimeout(function () { $(code ? "itName" : "itBarcode").focus(); }, 50);
+  }
+  $("btnAddItem").addEventListener("click", function () { openItemDlg("", false); });
+  $("itBarcode").addEventListener("input", function () {
+    var ex = $("itBarcode").value.trim() ? findByCode($("itBarcode").value) : null;
+    $("itMsg").textContent = ex ? "⚠ هذا الباركود موجود: " + label(ex) + " — " + money(ex.p) + " د.أ" : "";
+  });
+  $("itSave").addEventListener("click", function () {
+    var b = norm($("itBarcode").value), n = $("itName").value.trim(), sz = $("itSize").value.trim(), c = $("itGroup").value.trim();
+    var pv = $("itPrice").value.trim(), pr = r3(num(pv)), qv = $("itQty").value.trim(), q = r3(num(qv));
+    if (!n) return toast("اكتب اسم الصنف", true);
+    if (pv === "" || pr < 0) return toast("اكتب سعر البيع", true);
+    if (qv !== "" && q < 0) return toast("الكمية لا تكون سالبة", true);
+    if (b) { var ex = findByCode(b); if (ex) return toast("الباركود موجود مسبقاً: " + ex.n, true); }
+    else if (products.some(function (x) { return !x.b && x.n === n && x.s === sz; })) return toast("صنف بنفس الاسم موجود مسبقاً", true);
+    var at = Date.now(), it = { id: "P" + at + "-" + devTag() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "X"), at: at, b: b, n: n, s: sz, c: c, p: pr, q: q, by: USER };
+    var a = load(K.newitems, []); a.push(it); if (!save(K.newitems, a)) return;
+    var prod = { b: b, n: n, s: sz, c: c, p: pr, nw: 1 }; products.push(prod);
+    $("status").textContent = products.length + " صنف · أُضيف " + n;
+    if (q > 0) addMove({ at: at, k: keyOf(prod), b: b, n: label(prod), t: "جرد", q: q, to: q, by: USER });
+    closeM("mItem"); scheduleSync(); toast("تمت إضافة الصنف: " + n);
+    if (itemAddToCart) addProduct(prod);
+    $("q").value = ""; renderRes(); $("q").focus();
+  });
 
   /* ---------- الشيفتات (فتح / إغلاق / حفظ دائم في التقارير) ---------- */
   var SHIFT_NAMES = ["A", "B", "C"], shiftPick = "A";
@@ -907,7 +974,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   }
   function counts() {
     var s = load(K.sales, []), m = load(K.moves, []), c = { pend: 0, rej: 0 };
-    s.concat(m, load(K.shifts, [])).forEach(function (x) { if (!x.sy) c.pend++; else if (x.sy === 2) c.rej++; });
+    s.concat(m, load(K.shifts, []), load(K.newitems, [])).forEach(function (x) { if (!x.sy) c.pend++; else if (x.sy === 2) c.rej++; });
     return c;
   }
   var syncing = false, syncBlocked = false, syncMsg = "", syncTimer = null, lastOk = "";
@@ -920,11 +987,11 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     $("btnSync").style.background = (c.pend || c.rej || /^(⚠)/.test(msg)) && pin ? "#ffdd02" : "";
     $("btnSync").style.color = (c.pend || c.rej || /^(⚠)/.test(msg)) && pin ? "#202020" : "";
   }
-  var REASONS = { conflict: "رقم الفاتورة مكرر بوقت مختلف", "bad branch": "اسم الفرع غير مسموح في السكربت", "bad channel": "طريقة الدفع غير مسموحة", "bad id": "رقم غير صالح",
+  var REASONS = { conflict: "رقم الفاتورة مكرر بوقت مختلف", dup_barcode: "الباركود مسجل لصنف آخر في الملف", "bad name": "اسم غير صالح", "bad barcode": "باركود غير صالح", "bad branch": "اسم الفرع غير مسموح في السكربت", "bad channel": "طريقة الدفع غير مسموحة", "bad id": "رقم غير صالح",
     "bad time": "وقت غير صالح", "bad items": "أصناف غير صالحة", "bad qty": "كمية غير صالحة", "bad price": "سعر غير صالح", "bad total": "إجمالي غير صالح", "bad shift": "رقم الشيفت غير صالح", unknown: "السبب غير معروف (حدّث السكربت وأعد المحاولة)" };
   function rejectedList() {
     var out = [];
-    [["فاتورة", K.sales], ["حركة مخزون", K.moves], ["شيفت", K.shifts]].forEach(function (p) { load(p[1], []).forEach(function (x) { if (x.sy === 2) out.push({ t: p[0], x: x }); }); });
+    [["فاتورة", K.sales], ["حركة مخزون", K.moves], ["شيفت", K.shifts], ["صنف", K.newitems]].forEach(function (p) { load(p[1], []).forEach(function (x) { if (x.sy === 2) out.push({ t: p[0], x: x }); }); });
     return out;
   }
   function renderRejected() {
@@ -937,7 +1004,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   }
   $("syRej").addEventListener("click", function (e) {
     if (e.target.id !== "syRetry") return;
-    [K.sales, K.moves, K.shifts].forEach(function (key) { var a = load(key, []), ch = false; a.forEach(function (x) { if (x.sy === 2) { delete x.sy; delete x.err; ch = true; } }); if (ch) save(key, a); });
+    [K.sales, K.moves, K.shifts, K.newitems].forEach(function (key) { var a = load(key, []), ch = false; a.forEach(function (x) { if (x.sy === 2) { delete x.sy; delete x.err; ch = true; } }); if (ch) save(key, a); });
     syncBlocked = false; syncNow(true);
   });
   function postApi(p) {
@@ -951,7 +1018,7 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
   function markSent(ids, val, reasons) {
     if (!ids.length) return;
     var set = {}; ids.forEach(function (i) { set[i] = 1; });
-    [K.sales, K.moves, K.shifts].forEach(function (key) {
+    [K.sales, K.moves, K.shifts, K.newitems].forEach(function (key) {
       var a = load(key, []), ch = false;
       a.forEach(function (x) { if (x.id && set[x.id] && !x.sy) { x.sy = val; if (val === 2) x.err = (reasons && reasons[x.id]) || "unknown"; ch = true; } });
       if (ch) save(key, a);
@@ -969,8 +1036,9 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
     var ps = load(K.sales, []).filter(function (x) { return !x.sy; }).slice(0, 40);
     var pm = load(K.moves, []).filter(function (x) { return !x.sy; }).slice(0, 200);
     var pshf = load(K.shifts, []).filter(function (x) { return !x.sy; }).slice(0, 20);
-    if (!ps.length && !pm.length && !pshf.length) return Promise.resolve();
-    return postApi({ action: "pos_push", pin: pin, sales: ps, moves: pm, shifts: pshf }).then(function (r) {
+    var pit = load(K.newitems, []).filter(function (x) { return !x.sy; }).slice(0, 50);
+    if (!ps.length && !pm.length && !pshf.length && !pit.length) return Promise.resolve();
+    return postApi({ action: "pos_push", pin: pin, sales: ps, moves: pm, shifts: pshf, items: pit }).then(function (r) {
       if (!r || !r.ok) throw r;
       markSent(r.saved || [], 1); markSent(r.rejected || [], 2, r.reasons);
       var left = counts().pend;
@@ -1003,6 +1071,11 @@ td.num,th.num { text-align:end; font-variant-numeric:tabular-nums; }
         else if (!!l.closedAt === !!x.closedAt && !l.sy) l.sy = 1;
       });
       shl.sort(function (a, b) { return a.openedAt - b.openedAt; }); save(K.shifts, shl);
+      var nit = load(K.newitems, []), nh = {}, added = false;
+      nit.forEach(function (x) { nh[x.id] = x; });
+      (r.items || []).forEach(function (x) { if (nh[x.id]) { if (!nh[x.id].sy) nh[x.id].sy = 1; return; } x.sy = 1; nit.push(x); added = true; });
+      nit.sort(function (a, b) { return a.at - b.at; }); save(K.newitems, nit);
+      if (added) { applyNewItems(); $("status").textContent = products.length + " صنف · تمت إضافة أصناف من جهاز آخر"; }
     });
   }
   function syncNow(manual) {

@@ -270,6 +270,10 @@ const POS_SHIFTS_SHEET = 'شفتات';
 const POS_SHIFTS_HEADERS = ['رقم الشفت', 'الشفت', 'الفرع', 'وقت الفتح (ms)', 'وقت الفتح', 'وقت الإغلاق (ms)', 'وقت الإغلاق', 'فتحه', 'أغلقه', 'العهدة', 'النقد المعدود', 'مصروفات', 'مسلّم للإدارة', 'المتروك', 'المتوقع', 'الفرق', 'عدد الفواتير', 'الإجمالي', 'كاش', 'كريم', 'طلبات', 'أشيائي', 'أول فاتورة', 'آخر فاتورة'];
 const POS_SHIFTS_TEXT_COLS = [1, 2, 3, 5, 7, 8, 9, 23, 24];
 const POS_SHIFT_NAMES = ['A', 'B', 'C'];
+// ورقة الأصناف الجديدة المضافة من نقطة البيع (لا تُعدَّل بعد حفظها؛ انسخها إلى شيت المواد الرئيسي عند الحاجة)
+const POS_ITEMS_SHEET = 'أصناف جديدة';
+const POS_ITEMS_HEADERS = ['رقم', 'التاريخ', 'الوقت (ms)', 'الباركود', 'الاسم', 'الحجم', 'التصنيف', 'السعر', 'الكمية الافتتاحية', 'أضافه'];
+const POS_ITEMS_TEXT_COLS = [1, 2, 4, 5, 6, 7, 10];
 const POS_MOVES_HEADERS = ['رقم الحركة', 'التاريخ', 'الوقت (ms)', 'مفتاح الصنف', 'الباركود', 'الصنف', 'النوع', 'التغيير', 'الرصيد بعدها', 'بواسطة'];
 const POS_MOVES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 10];
 const POS_CHANNELS = ['كاش', 'كريم', 'طلبات', 'أشيائي'];
@@ -298,7 +302,8 @@ function posPush_(req) {
   const sales = Array.isArray(req.sales) ? req.sales : [];
   const moves = Array.isArray(req.moves) ? req.moves : [];
   const shifts = Array.isArray(req.shifts) ? req.shifts : [];
-  if (sales.length > 60 || moves.length > 300 || shifts.length > 30) return { ok: false, error: 'too_many' };
+  const items = Array.isArray(req.items) ? req.items : [];
+  if (sales.length > 60 || moves.length > 300 || shifts.length > 30 || items.length > 100) return { ok: false, error: 'too_many' };
   const saved = [], rejected = [], reasons = {};
 
   if (sales.length) {
@@ -362,11 +367,28 @@ function posPush_(req) {
     });
     writeRows_(sh, add, POS_SHIFTS_TEXT_COLS);
   }
+
+  if (items.length) {
+    const sh = getPosSheet_(POS_ITEMS_SHEET, POS_ITEMS_HEADERS);
+    const have = idAtMap_(sh), codes = {}, last = sh.getLastRow();
+    if (last > 1) sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) { if (String(r[3])) codes[String(r[3])] = String(r[0]); });
+    const rows = [];
+    items.forEach(function (it) {
+      const id = it && typeof it.id === 'string' ? it.id : '';
+      if (id && (id in have)) { saved.push(id); return; }          // وصل سابقاً
+      const pr = validatePosItem_(it); if (pr) { rejected.push(id); reasons[id] = pr; return; }
+      const bc = String(it.b || '');
+      if (bc && codes[bc] && codes[bc] !== id) { rejected.push(id); reasons[id] = 'dup_barcode'; return; }
+      have[id] = Number(it.at); if (bc) codes[bc] = id; saved.push(id);
+      rows.push([id, posDate_(it.at), Number(it.at), bc, clean_(it.n), clean_(it.s || ''), clean_(it.c || ''), Number(it.p), Number(it.q) || 0, clean_(it.by || '')]);
+    });
+    writeRows_(sh, rows, POS_ITEMS_TEXT_COLS);
+  }
   return { ok: true, saved: saved, rejected: rejected, reasons: reasons };
 }
 
 function posPull_() {
-  const out = { ok: true, sales: [], moves: [], shifts: [] };
+  const out = { ok: true, sales: [], moves: [], shifts: [], items: [] };
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   const sh = ss.getSheetByName(POS_SALES_SHEET);
@@ -382,6 +404,13 @@ function posPull_() {
       }
       if (r[15] && !s.sh) s.sh = String(r[15]);
       s.items.push({ b: String(r[6]), k: String(r[7]), n: String(r[8]), q: Number(r[9]), p: Number(r[10]) });
+    });
+  }
+
+  const ih = ss.getSheetByName(POS_ITEMS_SHEET);
+  if (ih && ih.getLastRow() > 1) {
+    ih.getRange(2, 1, ih.getLastRow() - 1, POS_ITEMS_HEADERS.length).getValues().forEach(function (r) {
+      out.items.push({ id: String(r[0]), at: Number(r[2]), b: String(r[3]), n: String(r[4]), s: String(r[5]), c: String(r[6]), p: Number(r[7]) || 0, q: Number(r[8]) || 0, by: String(r[9]) });
     });
   }
 
@@ -437,6 +466,17 @@ function validatePosMove_(m) {
   if (POS_MOVE_TYPES.indexOf(m.t) === -1) return 'bad type';
   if (typeof m.q !== 'number' || !isFinite(m.q) || Math.abs(m.q) > 10000000) return 'bad qty';
   if (typeof m.to !== 'number' || !isFinite(m.to) || Math.abs(m.to) > 10000000) return 'bad balance';
+  return null;
+}
+
+function validatePosItem_(it) {
+  if (!it || typeof it !== 'object') return 'bad item';
+  if (typeof it.id !== 'string' || !/^P\d{10,14}-[A-Z0-9]{2,4}-[A-Z0-9]{2,8}$/.test(it.id)) return 'bad id';
+  if (!posTime_(it.at)) return 'bad time';
+  if (typeof it.n !== 'string' || !it.n.trim() || it.n.length > 300) return 'bad name';
+  if (it.b !== undefined && it.b !== null && (typeof it.b !== 'string' || it.b.length > 60)) return 'bad barcode';
+  if (typeof it.p !== 'number' || !isFinite(it.p) || it.p < 0 || it.p > 100000) return 'bad price';
+  if (it.q !== undefined && it.q !== null && (typeof it.q !== 'number' || !isFinite(it.q) || it.q < 0 || it.q > 10000000)) return 'bad qty';
   return null;
 }
 
