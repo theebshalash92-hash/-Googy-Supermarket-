@@ -263,9 +263,12 @@ function clearFails_(phone) {
 
 const POS_SALES_SHEET = 'مبيعات';
 const POS_MOVES_SHEET = 'حركات المخزون';
-const POS_SALES_HEADERS = ['رقم الفاتورة', 'التاريخ', 'الوقت (ms)', 'الفرع', 'الكاشير', 'القناة', 'الباركود', 'مفتاح الصنف', 'الصنف', 'الكمية', 'السعر', 'قيمة السطر', 'إجمالي الفاتورة', 'المستلم', 'الباقي', 'الشفت'];
+const POS_SALES_HEADERS = ['رقم الفاتورة', 'التاريخ', 'الوقت (ms)', 'الفرع', 'الكاشير', 'القناة', 'الباركود', 'مفتاح الصنف', 'الصنف', 'الكمية', 'السعر', 'قيمة السطر', 'إجمالي الفاتورة', 'المستلم', 'الباقي', 'الشفت', 'الحبات بالعبوة'];
 const POS_SALES_TEXT_COLS = [1, 2, 4, 5, 6, 7, 8, 9, 16];
 // ورقة الشفتات: صف لكل شفت. الشفت المغلق لا يُعدَّل بعد حفظه (يُحفظ كما أُغلق).
+const POS_EDITS_SHEET = 'تعديلات الأصناف';
+const POS_EDITS_HEADERS = ['رقم', 'التاريخ', 'الوقت (ms)', 'مفتاح الصنف', 'الباركود', 'الاسم', 'الحجم', 'التصنيف', 'السعر', 'باركودات إضافية (JSON)', 'عدّله'];
+const POS_EDITS_TEXT_COLS = [1, 2, 4, 5, 6, 7, 8, 10, 11];
 const POS_SHIFTS_SHEET = 'شفتات';
 const POS_SHIFTS_HEADERS = ['رقم الشفت', 'الشفت', 'الفرع', 'وقت الفتح (ms)', 'وقت الفتح', 'وقت الإغلاق (ms)', 'وقت الإغلاق', 'فتحه', 'أغلقه', 'العهدة', 'النقد المعدود', 'مصروفات', 'مسلّم للإدارة', 'المتروك', 'المتوقع', 'الفرق', 'عدد الفواتير', 'الإجمالي', 'كاش', 'كريم', 'طلبات', 'أشيائي', 'أول فاتورة', 'آخر فاتورة'];
 const POS_SHIFTS_TEXT_COLS = [1, 2, 3, 5, 7, 8, 9, 23, 24];
@@ -303,11 +306,13 @@ function posPush_(req) {
   const moves = Array.isArray(req.moves) ? req.moves : [];
   const shifts = Array.isArray(req.shifts) ? req.shifts : [];
   const items = Array.isArray(req.items) ? req.items : [];
-  if (sales.length > 60 || moves.length > 300 || shifts.length > 30 || items.length > 100) return { ok: false, error: 'too_many' };
+  const edits = Array.isArray(req.edits) ? req.edits : [];
+  if (sales.length > 60 || moves.length > 300 || shifts.length > 30 || items.length > 100 || edits.length > 100) return { ok: false, error: 'too_many' };
   const saved = [], rejected = [], reasons = {};
 
   if (sales.length) {
     const sheet = getPosSheet_(POS_SALES_SHEET, POS_SALES_HEADERS);
+    ensureHeader_(sheet, POS_SALES_HEADERS.length, POS_SALES_HEADERS[POS_SALES_HEADERS.length - 1]);
     ensureHeader_(sheet, 16, 'الشفت');                            // للأوراق القديمة ذات 15 عموداً
     const have = idAtMap_(sheet);
     const rows = [];
@@ -324,7 +329,7 @@ function posPush_(req) {
       s.items.forEach(function (i) {
         rows.push([id, date, Number(s.at), s.branch, s.cashier || '', s.channel, i.b || '', i.k || '', i.n,
           Number(i.q), Number(i.p), Math.round(Number(i.q) * Number(i.p) * 1000) / 1000,
-          Number(s.total), Number(s.recv) || 0, Number(s.change) || 0, s.sh || ''].map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
+          Number(s.total), Number(s.recv) || 0, Number(s.change) || 0, s.sh || '', Number(i.u) > 1 ? Number(i.u) : ''].map(function (v) { return typeof v === 'string' ? clean_(v) : v; }));
       });
     });
     writeRows_(sheet, rows, POS_SALES_TEXT_COLS);
@@ -368,6 +373,20 @@ function posPush_(req) {
     writeRows_(sh, add, POS_SHIFTS_TEXT_COLS);
   }
 
+  if (edits.length) {
+    const sh = getPosSheet_(POS_EDITS_SHEET, POS_EDITS_HEADERS);
+    const have = idAtMap_(sh), rows = [];
+    edits.forEach(function (e) {
+      const id = e && typeof e.id === 'string' ? e.id : '';
+      if (id && (id in have)) { saved.push(id); return; }
+      const pr = validatePosEdit_(e); if (pr) { rejected.push(id); reasons[id] = pr; return; }
+      have[id] = Number(e.at); saved.push(id);
+      const cs = (e.codes || []).map(function (c) { return { b: String(c.b), l: String(c.l || ''), u: Number(c.u), p: Number(c.p) || 0 }; });
+      rows.push([id, posDate_(e.at), Number(e.at), clean_(e.k), clean_(e.b || ''), clean_(e.n), clean_(e.s || ''), clean_(e.c || ''), Number(e.p), JSON.stringify(cs), clean_(e.by || '')]);
+    });
+    writeRows_(sh, rows, POS_EDITS_TEXT_COLS);
+  }
+
   if (items.length) {
     const sh = getPosSheet_(POS_ITEMS_SHEET, POS_ITEMS_HEADERS);
     const have = idAtMap_(sh), codes = {}, last = sh.getLastRow();
@@ -388,7 +407,7 @@ function posPush_(req) {
 }
 
 function posPull_() {
-  const out = { ok: true, sales: [], moves: [], shifts: [], items: [] };
+  const out = { ok: true, sales: [], moves: [], shifts: [], items: [], edits: [] };
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   const sh = ss.getSheetByName(POS_SALES_SHEET);
@@ -403,7 +422,17 @@ function posPull_() {
         out.sales.push(s);
       }
       if (r[15] && !s.sh) s.sh = String(r[15]);
-      s.items.push({ b: String(r[6]), k: String(r[7]), n: String(r[8]), q: Number(r[9]), p: Number(r[10]) });
+      const it = { b: String(r[6]), k: String(r[7]), n: String(r[8]), q: Number(r[9]), p: Number(r[10]) };
+      if (Number(r[16]) > 1) it.u = Number(r[16]);
+      s.items.push(it);
+    });
+  }
+
+  const eh = ss.getSheetByName(POS_EDITS_SHEET);
+  if (eh && eh.getLastRow() > 1) {
+    eh.getRange(2, 1, eh.getLastRow() - 1, POS_EDITS_HEADERS.length).getValues().forEach(function (r) {
+      let codes = []; try { codes = JSON.parse(String(r[9] || '[]')); } catch (x) {}
+      out.edits.push({ id: String(r[0]), at: Number(r[2]), k: String(r[3]), b: String(r[4]), n: String(r[5]), s: String(r[6]), c: String(r[7]), p: Number(r[8]) || 0, codes: codes, by: String(r[10]) });
     });
   }
 
@@ -451,6 +480,7 @@ function validatePosSale_(s) {
     if (!i || typeof i.n !== 'string' || !i.n || i.n.length > 300) return 'bad item';
     if (typeof i.q !== 'number' || !isFinite(i.q) || i.q <= 0 || i.q > 100000) return 'bad qty';
     if (typeof i.p !== 'number' || !isFinite(i.p) || i.p < 0 || i.p > 100000) return 'bad price';
+    if (i.u !== undefined && (typeof i.u !== 'number' || !isFinite(i.u) || i.u < 1 || i.u > 100000)) return 'bad qty';
   }
   if (typeof s.total !== 'number' || !isFinite(s.total) || s.total < 0 || s.total > 10000000) return 'bad total';
   if (s.sh !== undefined && s.sh !== '' && !/^SH\d{8}-\d{1,3}$/.test(String(s.sh))) return 'bad shift';
@@ -466,6 +496,24 @@ function validatePosMove_(m) {
   if (POS_MOVE_TYPES.indexOf(m.t) === -1) return 'bad type';
   if (typeof m.q !== 'number' || !isFinite(m.q) || Math.abs(m.q) > 10000000) return 'bad qty';
   if (typeof m.to !== 'number' || !isFinite(m.to) || Math.abs(m.to) > 10000000) return 'bad balance';
+  return null;
+}
+
+function validatePosEdit_(e) {
+  if (!e || typeof e !== 'object') return 'bad item';
+  if (typeof e.id !== 'string' || !/^E\d{10,14}-[A-Z0-9]{2,4}-[A-Z0-9]{2,8}$/.test(e.id)) return 'bad id';
+  if (!posTime_(e.at)) return 'bad time';
+  if (typeof e.k !== 'string' || !e.k || e.k.length > 300) return 'bad key';
+  if (typeof e.n !== 'string' || !e.n.trim() || e.n.length > 300) return 'bad name';
+  if (e.b !== undefined && e.b !== null && (typeof e.b !== 'string' || e.b.length > 60)) return 'bad barcode';
+  if (typeof e.p !== 'number' || !isFinite(e.p) || e.p < 0 || e.p > 100000) return 'bad price';
+  if (!Array.isArray(e.codes) || e.codes.length > 20) return 'bad codes';
+  for (const c of e.codes) {
+    if (!c || typeof c.b !== 'string' || !c.b || c.b.length > 60) return 'bad codes';
+    if (typeof c.u !== 'number' || !isFinite(c.u) || c.u <= 0 || c.u > 100000) return 'bad codes';
+    if (c.p !== undefined && c.p !== null && (typeof c.p !== 'number' || !isFinite(c.p) || c.p < 0 || c.p > 100000)) return 'bad codes';
+    if (c.l !== undefined && c.l !== null && (typeof c.l !== 'string' || c.l.length > 40)) return 'bad codes';
+  }
   return null;
 }
 
